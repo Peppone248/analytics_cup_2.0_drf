@@ -1,14 +1,14 @@
-"""Quale correlazione 20 partite / stagione ci si dovrebbe aspettare se il campione fosse rappresentativo?
+"""Which 20-match / season correlation should be expected if the sample were representative?
 
-Media di squadra sulle sue n_i partite = valore vero + rumore di partita (varianza s2_w / n_i).
-Attendibilita' della media: rel_i = s2_b / (s2_b + s2_w / n_i), con
-  s2_b = varianza tra squadre del valore stagionale (stima del valore vero),
-  s2_w = varianza entro squadra tra partite (squadre con >= 2 partite nel campione, varianza pooled).
-Correlazione attesa con il valore vero ~ media di sqrt(rel_i). Misure di quota: ogni partita pesa
-per il numero di corse (o passaggi), quindi s2_w e' calcolata su quote di partita.
+Team mean over its n_i matches = true value + match noise (variance s2_w / n_i).
+Reliability of the mean: rel_i = s2_b / (s2_b + s2_w / n_i), with
+  s2_b = between-team variance of the season value (estimate of the true value),
+  s2_w = within-team variance between matches (teams with >= 2 matches in the sample, pooled variance).
+Expected correlation with the true value ~ mean of sqrt(rel_i). Share measures: every match weighs
+by the number of runs (or passes), so s2_w is computed on match shares.
 """
 import numpy as np, pandas as pd
-exec(open("representativeness.py").read().split("# --- 20 partite")[0])   # S, names, SUB
+exec(open("representativeness.py").read().split("# --- 20 matches")[0])   # S, names, SUB
 import glob
 rows = []
 for f in sorted(glob.glob(f"{DATA}/matches/*/*_dynamic_events.csv")):
@@ -16,8 +16,8 @@ for f in sorted(glob.glob(f"{DATA}/matches/*/*_dynamic_events.csv")):
     for t, g in e.groupby("team_id"):
         r = g[g.event_type == "off_ball_run"]; p = g[(g.event_type == "player_possession") & (g.end_type == "pass")]
         row = dict(match_id=mid, team_id=t)
-        for s in SUB: row[f"quota_{s}"] = (r.event_subtype == s).mean()
-        row["pass_riusciti"] = (p.pass_outcome == "successful").mean(); row["quota_lunghi"] = (p.pass_range == "long").mean()
+        for s in SUB: row[f"share_{s}"] = (r.event_subtype == s).mean()
+        row["passes_completed"] = (p.pass_outcome == "successful").mean(); row["share_long"] = (p.pass_range == "long").mean()
         rows.append(row)
 M = pd.DataFrame(rows); n = M.groupby("team_id").size()
 out = []
@@ -26,11 +26,11 @@ for m in [c for c in M.columns if c not in ("match_id", "team_id")]:
     s2w = multi.groupby("team_id")[m].var(ddof=1).mean()
     s2b = S[m].var(ddof=1)
     rel = s2b / (s2b + s2w / n)
-    out.append(dict(misura=m, var_tra_squadre=s2b, var_tra_partite=s2w, rapporto=s2w / s2b,
-                    attendibilita_media=rel.mean(), corr_attesa=np.sqrt(rel).mean()))
+    out.append(dict(measure=m, var_between_teams=s2b, var_between_matches=s2w, ratio=s2w / s2b,
+                    mean_reliability=rel.mean(), expected_corr=np.sqrt(rel).mean()))
 d = pd.DataFrame(out)
 obs = pd.read_csv("representativeness.csv", index_col=0)
 from scipy import stats
-d["corr_osservata"] = [stats.spearmanr(obs[f"{m}_20"], obs[f"{m}_stagione"])[0] for m in d.misura]
+d["observed_corr"] = [stats.spearmanr(obs[f"{m}_20"], obs[f"{m}_season"])[0] for m in d.measure]
 pd.set_option("display.width", 200)
 print(d.round(3).to_string(index=False))

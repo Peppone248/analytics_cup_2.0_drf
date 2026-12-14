@@ -1,17 +1,17 @@
-"""Placebo: la difesa di un altro momento.
+"""Placebo: the defence of another moment.
 
-Domanda: l'effetto della risposta sui tiri viene davvero dalla posizione dei difensori,
-o R sta leggendo qualcosa dell'attacco (o del contesto di squadra) per vie traverse?
+Question: does the effect of the response on shots really come from defender positions,
+or is R reading something about the attack (or the team context) indirectly?
 
-Costruzione: per ogni frame, le posizioni dei giocatori della squadra che difende vengono
-sostituite con le loro posizioni di `shift_s` secondi prima, nello stesso tempo di gioco
-(slittamento circolare dentro il periodo). Attacco, palla e possesso restano veri. Poi si
-ricalcola tutto con la stessa pipeline: geometria, esposizione, attesa out-of-fold,
-risposta per evento, test sugli esiti.
+Construction: for every frame, the positions of the defending team's players are
+replaced with their positions from `shift_s` seconds earlier, in the same game time
+(circular shift within the period). Attack, ball and possession stay real. Everything is
+then recomputed with the same pipeline: geometry, exposure, out-of-fold expectation,
+response per event, tests on outcomes.
 
-Se R misura la difesa, nel placebo gli odds ratio devono tornare a ~1. Se restano lontani
-da 1, una parte dell'effetto e' un artefatto (per esempio la forma media di squadra, che
-sopravvive allo slittamento).
+If R measures the defence, the odds ratios must return to ~1 in the placebo. If they stay
+far from 1, part of the effect is an artefact (for example the average team shape, which
+survives the shift).
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ from . import validate as V
 
 
 def shift_defenders(md: MatchData, shift_s: float, fps: float = 10.0) -> MatchData:
-    """Copia del match con i difensori di `shift_s` secondi prima (stesso periodo, circolare)."""
+    """Copy of the match with the defenders from `shift_s` seconds earlier (same period, circular)."""
     k = int(round(shift_s * fps))
     ph = phase_per_frame(md)
     att = ph["att_team"].to_numpy()
@@ -42,7 +42,7 @@ def shift_defenders(md: MatchData, shift_s: float, fps: float = 10.0) -> MatchDa
     for p in np.unique(md.period):
         idx = np.where(md.period == p)[0]
         shifted[idx] = np.roll(md.pos[idx], k, axis=0)
-    # per ogni frame: True per i giocatori che in quel frame difendono
+    # for every frame: True for the players who are defending in that frame
     defending = (att[:, None] >= 0) & (team_of[None, :] != att[:, None])
     pos[defending] = shifted[defending]
     return dataclasses.replace(md, pos=pos)
@@ -74,7 +74,7 @@ def run_placebo(root, cache_dir, value_surface, cfg: Config | None = None, shift
 
 
 def compare_with_real(real: pd.DataFrame, placebo: pd.DataFrame, keys, cols) -> pd.DataFrame:
-    """Tabella affiancata reale vs placebo per gli stessi test."""
+    """Side-by-side table of real vs placebo for the same tests."""
     r = real.set_index(keys)[cols].add_suffix("_reale")
     p = placebo.set_index(keys)[cols].add_suffix("_placebo")
     return r.join(p).reset_index()

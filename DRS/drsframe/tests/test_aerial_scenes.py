@@ -1,7 +1,7 @@
-"""Scene costruite a mano per la copertura con passaggio alto.
+"""Hand-built scenes for coverage with an aerial pass.
 
-Ogni scena ha una palla, un portatore, un bersaglio e una difesa. Si confronta la copertura
-del bersaglio con la sola consegna rasoterra (cfg.aerial=False) e con min(rasoterra, alto).
+Each scene has a ball, a carrier, a target and a defence. The target's coverage is compared
+with the ground delivery alone (cfg.aerial=False) and with min(ground, aerial).
 """
 import numpy as np
 import pytest
@@ -11,7 +11,7 @@ from drsframe.geometry import NSLOT, FrameState, _coverage_chunk
 
 
 def scene(ball, carrier, targets, defenders, target_vel=None, def_vel=None):
-    """FrameState di un solo frame. Slot 0 = portatore, slot 1.. = bersagli."""
+    """FrameState of a single frame. Slot 0 = carrier, slot 1.. = targets."""
     A = np.full((1, NSLOT, 2), np.nan, np.float32)
     Av = np.zeros((1, NSLOT, 2), np.float32)
     D = np.full((1, NSLOT, 2), np.nan, np.float32)
@@ -52,8 +52,8 @@ LINE = [(20, -15), (20, -5), (20, 5), (20, 15)]
 
 
 def test_runner_behind_flat_line_is_open_with_aerial():
-    """Il limite noto di v0.2: runner che attacca la profondita' alle spalle di una linea
-    piatta. Rasoterra la linea taglia il passaggio; alto la palla scavalca la linea."""
+    """The known limit of v0.2: a runner attacking the space behind a flat line.
+    On the ground the line cuts the pass; in the air the ball goes over the line."""
     st = scene(ball=(0, 0), carrier=(0, 0), targets=[(24, 0)], defenders=LINE,
                target_vel=[(7, 0)], def_vel=[(0, 0)] * 4)
     c_ground, _, _ = cover(st, aerial=False)
@@ -64,7 +64,7 @@ def test_runner_behind_flat_line_is_open_with_aerial():
 
 
 def test_short_pass_to_free_teammate_stays_ground():
-    """Appoggio corto senza difensori vicini: rasoterra e' gia' la consegna migliore."""
+    """Short lay-off with no defenders nearby: ground is already the best delivery."""
     st = scene(ball=(0, 0), carrier=(0, 0), targets=[(8, 6)], defenders=[(30, 20), (30, -20)])
     c_ground, _, _ = cover(st, aerial=False)
     c_new, air, _ = cover(st, aerial=True)
@@ -73,14 +73,14 @@ def test_short_pass_to_free_teammate_stays_ground():
 
 
 def test_target_with_defender_on_him_stays_covered():
-    """Bersaglio con il difensore attaccato: alto o rasoterra, e' coperto."""
+    """Target with the defender on top of them: aerial or ground, they are covered."""
     st = scene(ball=(0, 0), carrier=(0, 0), targets=[(25, 0)], defenders=[(26, 0.5)])
     c_new, _, _ = cover(st, aerial=True)
     assert c_new[1] > 0.9
 
 
 def test_aerial_never_increases_coverage():
-    """min(): aggiungere la consegna alta non puo' rendere un'opzione piu' coperta."""
+    """min(): adding the aerial delivery cannot make an option more covered."""
     rng = np.random.default_rng(0)
     for _ in range(200):
         tg = rng.uniform([-30, -30], [45, 30], (5, 2))
@@ -90,6 +90,6 @@ def test_aerial_never_increases_coverage():
         c_ground, _, _ = cover(st, aerial=False)
         c_new, air, p = cover(st, aerial=True)
         assert np.all(c_new <= c_ground + 1e-6)
-        # p_ij coerente con C_j (serve alla LOO in exposure.py)
+        # p_ij consistent with C_j (needed by the LOO in exposure.py)
         c_from_p = 1 - np.prod(1 - np.clip(p, 0, 0.999), axis=1)
         assert np.allclose(c_from_p, c_new, atol=1e-5)

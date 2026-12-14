@@ -1,22 +1,22 @@
-# Carico contro risposta: perché il DRF scende col carico?
+# Load against response: why does the DRF fall with load?
 
-Prove di studio (24 novembre 2026) sulla run drsframe v0.2 in `out/run/`
-(620.378 frame, 27.982 attacchi, 40 squadre-partita). Non fanno parte della pipeline.
+Exploratory tests (24 November 2026) on the drsframe v0.2 run in `out/run/`
+(620,378 frames, 27,982 attacks, 40 team-matches). They are not part of the pipeline.
 
-Esecuzione dalla root della repo: `python DRS/drsframe/research/load_vs_response/test_A.py`
-(opzione `--run` per un'altra cartella di risultati). Servono `pyarrow`, `scipy`, `statsmodels`.
+Run from the repo root: `python DRS/drsframe/research/load_vs_response/test_A.py`
+(option `--run` for another results folder). They need `pyarrow`, `scipy`, `statsmodels`.
 
-Punto di partenza: DRF vs carico (pericolo medio subito) ρ = −0.24 (p 0.13); DRF_opt ρ = −0.32 (p 0.05).
+Starting point: DRF vs load (mean danger suffered) ρ = −0.24 (p 0.13); DRF_opt ρ = −0.33 (p 0.04).
 
-| test | domanda | esito |
+| test | question | outcome |
 |---|---|---|
-| A | X̂ sbaglia di più negli attacchi pericolosi? | **No.** Errore entro ±2% in ogni decile di X̂; per squadra-partita X = 1.11·X̂, CI [0.91, 1.31] |
-| B1 | Difendere male prima di un attacco ne alza il pericolo misurato? | **Sì.** Corse −0.10 log-pericolo per sd di R_pre (p 4e-5); possessi −0.03 (p 2e-6) |
-| B2 | Con un carico esogeno (forza d'attacco dell'avversario nelle altre partite)? | DRF ρ = **+0.07** (p 0.67): la correlazione sparisce |
-| C | La risposta cala dopo 10' di assedio? | **No.** −0.01 sd, CI [−0.10, +0.08]; placebo 10' dopo 0.00; nessun calo col minuto |
+| A | Is X̂ more wrong on dangerous attacks? | **No.** Error within ±2% in every decile of X̂; per team-match X = 1.11·X̂, CI [0.91, 1.31] |
+| B1 | Does defending badly before an attack raise its measured danger? | **Yes.** Runs −0.10 log-danger per SD of R_pre (p 4e-5); possessions −0.03 (p 2e-6) |
+| B2 | With an exogenous load (the opponent's attacking strength in the other matches)? | DRF ρ = **+0.08** (p 0.63): the correlation disappears |
+| C | Does the response drop after 10' of siege? | **No.** −0.01 SD, CI [−0.10, +0.08]; placebo 10' later 0.00; no drop with the minute |
 
-Lettura: il DRF non dipende dal carico. La debole correlazione negativa nasce dal fatto che
-il pericolo misurato (EPV, xThreat) vede anche la difesa.
+Reading: the DRF does not depend on load. The weak negative correlation arises because
+the measured danger (EPV, xThreat) also sees the defence.
 
-Domanda aperta: DRF_opt vs X̂ concesso dall'avversario nelle altre partite ρ = −0.39 (p 0.01).
-X̂ conosce la situazione d'attacco ma non chi attacca. Indizio fragile (n = 39, 1 test su 4).
+Open question: DRF_opt vs X̂ conceded by the opponent in the other matches ρ = −0.41 (p 0.009).
+X̂ knows the attacking situation but not who is attacking. A fragile hint (n = 39, 1 test out of 4).

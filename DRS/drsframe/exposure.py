@@ -1,25 +1,25 @@
-"""Esposizione difensiva X(t) e attribuzione per difensore.
+"""Defensive exposure X(t) and per-defender attribution.
 
-Definizioni (sistema orientato, porta difesa a (+L/2, 0)):
+Definitions (oriented system, defended goal at (+L/2, 0)):
 
-    gain_j(t)  = max(0, V(q_j) - V(palla))            minaccia che l'opzione j aggiunge
-    x_j(t)     = gain_j(t) * (1 - C_j(t))             quanta di quella minaccia resta scoperta
-    x_car(t)   = (V(palla) - V_min) * (1 - Press(t))  portatore libero di progredire
+    gain_j(t)  = max(0, V(q_j) - V(ball))             threat that option j adds
+    x_j(t)     = gain_j(t) * (1 - C_j(t))             how much of that threat stays uncovered
+    x_car(t)   = (V(ball) - V_min) * (1 - Press(t))   carrier free to progress
     X(t)       = sum_j x_j(t) + x_car(t)
 
-X e' in unita' EPV (probabilita' di gol del possesso): "quanto valore la difesa sta
-lasciando disponibile in questo istante". Il potenziale d'attacco senza difesa e'
-Pot(t) = sum_j gain_j + (V(palla) - V_min): stessa formula con copertura zero.
+X is in EPV units (probability of a goal from the possession): "how much value the
+defence is leaving available at this instant". The attacking potential without a defence is
+Pot(t) = sum_j gain_j + (V(ball) - V_min): the same formula with zero coverage.
 
-Attribuzione individuale (leave-one-out in forma chiusa, analoga alla LOO della tesi
-Molino ma geometrica): togliendo il difensore i la copertura dell'opzione j diventa
-1 - (1 - C_j)/(1 - p_ij), quindi
+Individual attribution (closed-form leave-one-out, analogous to the LOO of the Molino
+thesis but geometric): removing defender i turns the coverage of option j into
+1 - (1 - C_j)/(1 - p_ij), hence
 
-    credit_i(t) = sum_j gain_j (1 - C_j) p_ij / (1 - p_ij)  (+ termine portatore)
+    credit_i(t) = sum_j gain_j (1 - C_j) p_ij / (1 - p_ij)  (+ carrier term)
 
-e' l'esposizione che la squadra subirebbe in piu' senza di lui (calcolata esatta con
-prodotti prefisso/suffisso, non con la divisione per (1 - p_ij) che e' instabile vicino a 1). `blame_i` e' invece
-l'esposizione residua dell'attaccante che i dovrebbe marcare (marcatura ungherese).
+is the extra exposure the team would suffer without them (computed exactly with
+prefix/suffix products, not with the division by (1 - p_ij), which is unstable near 1).
+`blame_i` is instead the residual exposure of the attacker whom i should mark (Hungarian marking).
 """
 from __future__ import annotations
 
@@ -30,11 +30,11 @@ from .config import Config
 from .geometry import FrameState
 from .value import ValueSurface
 
-P_CLIP = 0.999  # stesso clip usato in geometry.py per la copertura
+P_CLIP = 0.999  # same clip used in geometry.py for coverage
 
 
 def _prod_excluding(q: np.ndarray) -> np.ndarray:
-    """Prodotto sull'ultimo asse escludendo ogni elemento a turno (prefissi x suffissi)."""
+    """Product over the last axis excluding each element in turn (prefixes x suffixes)."""
     ones = np.ones_like(q[..., :1])
     pre = np.cumprod(np.concatenate([ones, q[..., :-1]], axis=-1), axis=-1)
     suf = np.cumprod(np.concatenate([ones, q[..., :0:-1]], axis=-1), axis=-1)[..., ::-1]
@@ -42,7 +42,7 @@ def _prod_excluding(q: np.ndarray) -> np.ndarray:
 
 
 def compute_exposure(st: FrameState, vs: ValueSurface, cfg: Config | None = None):
-    """Ritorna (frames, defenders): tabella per frame e tabella lunga difensore x frame."""
+    """Return (frames, defenders): a per-frame table and a long defender x frame table."""
     cfg = cfg or Config()
     T = st.n
     valid_att = (st.Aid >= 0) & ~st.Agk
@@ -67,9 +67,9 @@ def compute_exposure(st: FrameState, vs: ValueSurface, cfg: Config | None = None
     X = X_opt + x_car
     pot = gain.sum(axis=1) + car_val
 
-    # --- attribuzione per difensore ---------------------------------------
+    # --- per-defender attribution ---------------------------------------
     q = 1.0 - np.clip(st.p_int, 0, P_CLIP)                            # (T, a, d)
-    open_wo = _prod_excluding(q) - q.prod(axis=2, keepdims=True)      # aumento di (1-C_j) senza d
+    open_wo = _prod_excluding(q) - q.prod(axis=2, keepdims=True)      # increase of (1-C_j) without d
     credit = (gain[..., None] * open_wo).sum(axis=1)                  # (T, d)
     if cfg.include_carrier:
         qc = 1.0 - np.clip(st.p_carrier, 0, P_CLIP)                   # (T, d)
@@ -86,7 +86,7 @@ def compute_exposure(st: FrameState, vs: ValueSurface, cfg: Config | None = None
         marked_any[np.where(ok)[0], m[ok, d]] = True
     X_unmarked = np.where(opt & ~marked_any, x_opt, 0.0).sum(axis=1)
 
-    # --- contesto d'attacco (nessuna informazione sui difensori) ----------
+    # --- attack context (no information on defenders) ----------
     A = st.A
     outfield = valid_att
     ax = np.where(outfield, A[..., 0], np.nan)
@@ -108,7 +108,7 @@ def compute_exposure(st: FrameState, vs: ValueSurface, cfg: Config | None = None
         "oop_phase": st.oop_phase,
         "ball_x": st.ball[:, 0],
         "ball_y": st.ball[:, 1],
-        # metrica
+        # metric
         "X": X,
         "X_opt": X_opt,
         "X_car": x_car,
@@ -118,7 +118,7 @@ def compute_exposure(st: FrameState, vs: ValueSurface, cfg: Config | None = None
         "press_carrier": np.where(has_car, st.press_carrier, np.nan),
         "def_compact_x": np.nanstd(np.where(st.Dgk, np.nan, st.D[..., 0]), axis=1),
         "def_line_x": np.nanmax(np.where(st.Dgk, np.nan, st.D[..., 0]), axis=1),
-        # contesto (solo attacco)
+        # context (attack only)
         "c_ball_x": st.ball[:, 0],
         "c_ball_absy": np.abs(st.ball[:, 1]),
         "c_ball_z": np.nan_to_num(st.ball[:, 2], nan=0.0),

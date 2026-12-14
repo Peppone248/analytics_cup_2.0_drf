@@ -1,26 +1,26 @@
-"""Stima dei parametri della geometria per massima verosimiglianza.
+"""Estimate the geometry parameters by maximum likelihood.
 
-Modello: la copertura C_k(theta) = 1 - prod_i (1 - p_ik(theta)) e' la probabilita' che almeno un
-difensore arrivi a CONTENDERE il pallone (fisica). Non e' la probabilita' di vincerlo: sui passaggi
-eseguiti il portatore sceglie compagni liberi (selezione) e arrivare non vuol dire vincere.
-Il legame con l'esito si stima a parte, con un collegamento logistico:
+Model: the coverage C_k(theta) = 1 - prod_i (1 - p_ik(theta)) is the probability that at least one
+defender arrives to CONTEST the ball (physics). It is not the probability of winning it: on played
+passes the carrier picks open teammates (selection) and arriving does not mean winning.
+The link to the outcome is estimated separately, with a logistic link:
 
     y_k ~ Bernoulli(pi_k),   logit(pi_k) = alpha + beta * logit(C_k(theta)),   beta > 0
 
-alpha e beta assorbono frequenza di base e selezione; theta resta libero di descrivere solo chi
-arriva prima (la discriminazione). Prima versione (senza collegamento) scartata: per far
-coincidere C con la frequenza di vittoria (7% sui rasoterra) spingeva theta fuori dalla fisica
-(reazione 1.36 s, 4.6 m/s) e peggiorava l'AUROC fuori campione da 0.85 a 0.79.
+alpha and beta absorb base rate and selection; theta stays free to describe only who
+arrives first (discrimination). First version (no link) discarded: to make C match the
+win rate (7% on ground passes) it pushed theta outside physics
+(reaction 1.36 s, 4.6 m/s) and worsened the out-of-sample AUROC from 0.85 to 0.79.
 
 Passi:
-  1. palla misurata sul tracking (regressione mediana), non stimata sull'esito;
-  2. theta_terra = (t_r, v_max, sigma, slack) sui passaggi rasoterra;
-  3. con theta_terra fisso, duel (variante gara) sui passaggi alti;
-  4. GroupKFold 5 per partita: stima su 16 partite, valutazione sulle 4 escluse;
-  5. incertezza: bootstrap per partita (le osservazioni di una partita non sono indipendenti),
-     correlazioni tra parametri per l'identificabilita'.
-Nota: i parametri sono stimati sui passaggi eseguiti (il bersaglio scelto dal portatore);
-usarli per le opzioni non servite e' un'estrapolazione, la stessa che fa ogni modello di pass.
+  1. ball measured on the tracking (median regression), not estimated on the outcome;
+  2. theta_ground = (t_r, v_max, sigma, slack) on ground passes;
+  3. with theta_ground fixed, duel (race variant) on aerial passes;
+  4. GroupKFold 5 by match: estimate on 16 matches, evaluation on the 4 held out;
+  5. uncertainty: per-match bootstrap (observations within a match are not independent),
+     correlations between parameters for identifiability.
+Note: the parameters are estimated on played passes (the target chosen by the carrier);
+using them for options that were not served is an extrapolation, the same that every pass model makes.
 """
 import json
 import sys
@@ -48,7 +48,7 @@ def brier(y, c):
     return float(np.mean((c - y) ** 2))
 
 
-# parametri liberi con i loro limiti (spazio fisicamente plausibile)
+# free parameters with their bounds (physically plausible space)
 FREE_G = {"t_r": (0.0, 1.5), "v_max": (3.0, 11.0), "sigma": (0.1, 1.5), "slack": (-1.0, 2.0)}
 FREE_A = {"duel": (0.0, 1.0)}
 
@@ -75,9 +75,9 @@ def fit(S, y, base, free, mode, x0=None, restart=True):
         return logloss(y, linked(F.cover(S, th, mode), th))
 
     r = minimize(f, x0, method="L-BFGS-B", bounds=bounds, options=dict(eps=1e-4, maxiter=300))
-    if not restart:   # fold e bootstrap: partenza dalla stima completa
+    if not restart:   # folds and bootstrap: start from the full-data estimate
         return dict(base, **dict(zip(names, r.x))), r.fun, np.nan
-    # secondo avvio da un punto diverso per escludere minimi locali
+    # second start from a different point to rule out local minima
     x1 = np.array([(lo + hi) / 2 if n not in LINK else base[n] for n, (lo, hi) in zip(names, bounds)])
     r2 = minimize(f, x1, method="L-BFGS-B", bounds=bounds, options=dict(eps=1e-4, maxiter=300))
     best = r if r.fun <= r2.fun else r2
@@ -85,7 +85,7 @@ def fit(S, y, base, free, mode, x0=None, restart=True):
 
 
 def hessian_corr(S, y, th, names, mode, h=1e-3):
-    """Hessiana numerica della log-verosimiglianza totale -> errori standard 'naive' e correlazioni."""
+    """Numerical Hessian of the total log-likelihood -> 'naive' standard errors and correlations."""
     n = len(y)
     x = np.array([th[k] for k in names])
     def f(v):
@@ -110,37 +110,37 @@ def main():
     S, z = F.load("/home/claude/aerial/pass_states.npz", pitch)
     y = z["y"].astype(float); aer = z["aerial"]; mid = z["match_id"]
 
-    # --- 1. palla (misurata) ------------------------------------------------
+    # --- 1. ball (measured) ------------------------------------------------
     P = pd.read_csv("/home/claude/aerial/aerial_passes.csv")
     A = P[P.aerial & ~P.uncertain & (P.dist_land > 5) & (P.t_land > 0.2)]
     qa = smf.quantreg("t_land ~ dist_land", A).fit(q=0.5)
     base = dict(F.LITERATURE)
     base.update(kick=0.487, v_ball=16.07,                       # ball_model.py
                 air_a=float(qa.params["Intercept"]), air_b=float(qa.params["dist_land"]))
-    print(f"palla alta (mediana): t = {base['air_a']:.3f} + {base['air_b']:.4f} d   (n={len(A)})")
+    print(f"aerial ball (median): t = {base['air_a']:.3f} + {base['air_b']:.4f} d   (n={len(A)})")
 
     g = ~aer
     Sg, yg = F.subset(S, g), y[g]
     Sa, ya = F.subset(S, aer), y[aer]
     lit = dict(F.LITERATURE)
 
-    # --- 2. theta_terra su tutti i rasoterra ---------------------------------
+    # --- 2. theta_ground on all ground passes ---------------------------------
     thg, ll, gap = fit(Sg, yg, base, FREE_G, "ground")
-    print(f"\n[rasoterra n={g.sum()}] stima:", {k: round(thg[k], 3) for k in list(FREE_G) + list(LINK)},
-          f"log-loss {ll:.4f}  (differenza tra i due avvii {gap:.1e})")
+    print(f"\n[ground n={g.sum()}] estimate:", {k: round(thg[k], 3) for k in list(FREE_G) + list(LINK)},
+          f"log-loss {ll:.4f}  (difference between the two starts {gap:.1e})")
     names_g = list(FREE_G) + list(LINK)
     se, corr, cond = hessian_corr(Sg, yg, thg, names_g, "ground")
-    print("   errori standard (hessiana, ipotesi di indipendenza):", dict(zip(names_g, se.round(3))), " numero di condizione", f"{cond:.1e}")
-    print("   correlazioni tra stime:\n", pd.DataFrame(corr, index=names_g, columns=names_g).round(2))
+    print("   standard errors (Hessian, independence assumption):", dict(zip(names_g, se.round(3))), " condition number", f"{cond:.1e}")
+    print("   correlations between estimates:\n", pd.DataFrame(corr, index=names_g, columns=names_g).round(2))
 
-    # --- 3. duel sui passaggi alti, theta_terra fisso -------------------------
+    # --- 3. duel on aerial passes, theta_ground fixed -------------------------
     tha, lla, _ = fit(Sa, ya, thg, FREE_A, "air_race")
-    print(f"\n[alti n={aer.sum()}] duel = {tha['duel']:.3f}  log-loss {lla:.4f}")
+    print(f"\n[aerial n={aer.sum()}] duel = {tha['duel']:.3f}  log-loss {lla:.4f}")
 
-    # --- 4. validazione per partita (GroupKFold 5) ----------------------------
-    # Per ogni fold: theta stimato sulle 16 partite di training; per OGNI variante (anche la
-    # letteratura) il collegamento logistico C -> P(difesa vince) e' stimato sul training e
-    # applicato alle 4 partite escluse. AUROC sulla C grezza, log-loss e Brier sulla C collegata.
+    # --- 4. per-match validation (GroupKFold 5) ----------------------------
+    # For every fold: theta estimated on the 16 training matches; for EVERY variant (the
+    # literature too) the logistic link C -> P(defence wins) is estimated on the training set and
+    # applied to the 4 held-out matches. AUROC on the raw C, log-loss and Brier on the linked C.
     from sklearn.linear_model import LogisticRegression
 
     def lgt(c):
@@ -160,26 +160,26 @@ def main():
         for name, (th, mode) in th_spec.items():
             c_tr, c_te = F.cover(F.subset(S, tr), th, mode), F.cover(F.subset(S, te), th, mode)
             raw[name][te] = c_te
-            # collegamento separato per tipo di consegna osservato (frequenze di base diverse)
+            # separate link per observed delivery type (different base rates)
             for sel in (False, True):
                 mtr, mte = aer[tr] == sel, aer[te] == sel
                 lr = LogisticRegression(C=1e6).fit(lgt(c_tr[mtr])[:, None], y[tr][mtr])
                 cal[name][te[mte]] = lr.predict_proba(lgt(c_te[mte])[:, None])[:, 1]
         rows.append(dict(fold=k, **{n: round(th_ka[n], 3) for n in list(FREE_G) + ["duel"]}))
         print("fold", k, rows[-1], flush=True)
-    print("\nstime per fold (stabilita'):\n", pd.DataFrame(rows).to_string(index=False))
+    print("\nestimates per fold (stability):\n", pd.DataFrame(rows).to_string(index=False))
 
     def rep(name, m, cols):
-        print(f"\n[{name}] n={m.sum()}  (fuori campione)")
+        print(f"\n[{name}] n={m.sum()}  (out of sample)")
         for c in cols:
             print(f"   {c:14s} AUROC {roc_auc_score(y[m], raw[c][m]):.3f}   log-loss {logloss(y[m], cal[c][m]):.4f}"
-                  f"   Brier {brier(y[m], cal[c][m]):.4f}   C grezza media {raw[c][m].mean():.3f}")
-    rep("rasoterra", ~aer, ["lit_ground", "fit_ground"])
-    rep("alti", aer, variants)
-    rep("tutti", np.ones(len(y), bool), ["lit_ground", "lit_min_v1", "fit_ground", "fit_min_race"])
+                  f"   Brier {brier(y[m], cal[c][m]):.4f}   mean raw C {raw[c][m].mean():.3f}")
+    rep("ground", ~aer, ["lit_ground", "fit_ground"])
+    rep("aerial", aer, variants)
+    rep("all", np.ones(len(y), bool), ["lit_ground", "lit_min_v1", "fit_ground", "fit_min_race"])
     oof = {**{"raw_" + k: v for k, v in raw.items()}, **{"cal_" + k: v for k, v in cal.items()}}
 
-    # --- 5. bootstrap per partita ----------------------------------------------
+    # --- 5. per-match bootstrap ----------------------------------------------
     B = int(sys.argv[1]) if len(sys.argv) > 1 else 30
     rng = np.random.default_rng(0)
     ms = np.unique(mid); bs = []
@@ -191,10 +191,10 @@ def main():
         th_b, _, _ = fit(F.subset(S, ia), y[ia], th_b, FREE_A, "air_race", x0=[tha["duel"]], restart=False)
         bs.append({n: th_b[n] for n in list(FREE_G) + ["duel"]})
     bs = pd.DataFrame(bs)
-    print(f"\nbootstrap per partita (B={B}): stima [IC 95%]")
+    print(f"\nper-match bootstrap (B={B}): estimate [95% CI]")
     for n in bs.columns:
         print(f"   {n:6s} {tha[n]:.3f}  [{bs[n].quantile(.025):.3f}, {bs[n].quantile(.975):.3f}]")
-    print("correlazioni bootstrap:\n", bs.corr().round(2))
+    print("bootstrap correlations:\n", bs.corr().round(2))
 
     final = {k: float(v) for k, v in tha.items()}
     final.update(alpha_ground=float(thg['alpha']), beta_ground=float(thg['beta']), alpha_air=float(tha['alpha']), beta_air=float(tha['beta']))
@@ -202,7 +202,7 @@ def main():
               open("/home/claude/aerial/fitted_params.json", "w"), indent=2)
     pd.DataFrame(dict(match_id=mid, event_id=z["event_id"], aerial=aer, y=y, **oof)).to_csv(
         "/home/claude/aerial/fit_oof.csv", index=False)
-    print(f"\nfatto in {time.time() - t0:.0f} s")
+    print(f"\ndone in {time.time() - t0:.0f} s")
 
 
 if __name__ == "__main__":

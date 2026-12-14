@@ -1,43 +1,29 @@
-"""Asse del carico: quanta minaccia una difesa ha dovuto gestire.
+"""Load axis: how much threat a defence had to deal with.
 
-Due sorgenti, in ordine di preferenza:
-1. `drst` (DRS(t) di Beppe): stress medio per corsa subita, da `runs_with_stress.parquet`
-   prodotto da `drst.run_pipeline(...).save(...)`. E' la misura del carico validata con il
-   test di dissociazione (OR 1.24 su lead_to_shot, nullo su targeted/received).
-2. fallback interno: X̂ medio, l'esposizione attesa stimata dal solo attacco. Correla 0.61
-   con lo stress di drst a livello squadra-partita.
+Load = mean danger of the attacks suffered (`danger_z_mean` from `rank.team_match_scores`):
+the mean z-score of danger, computed per attack type (SkillCorner EPV for possessions,
+xThreat for runs). Everything is computed inside drsframe, with no external source.
 
-Il carico NON e' qualita' difensiva: dice cosa ti hanno chiesto di difendere. La risposta
-(DRF) dice come l'hai fatto. I due assi sono quasi ortogonali per corsa (r = 0.07).
+Load is NOT defensive quality: it says what the defence was asked to handle. The response
+(DRF, and DRF_opt for the figure) says how it handled it.
 """
 from __future__ import annotations
 
-from pathlib import Path
-
 import pandas as pd
 
-
-def load_from_drst(runs_path: str | Path) -> pd.DataFrame:
-    r = pd.read_parquet(runs_path)
-    team_col = "defending_team_id" if "defending_team_id" in r else "def_team"
-    out = r.groupby(["match_id", team_col]).agg(load=("stress", "mean"), load_runs=("stress", "size"))
-    out = out.reset_index().rename(columns={team_col: "def_team"})
-    out["load_source"] = "drst stress per corsa"
-    return out
+LOAD_SOURCE = "mean danger of attacks suffered (z)"
 
 
-def add_load(team_match: pd.DataFrame, drst_runs: str | Path | None = None) -> pd.DataFrame:
+def add_load(team_match: pd.DataFrame) -> pd.DataFrame:
+    """Add `load` and `load_source` to the team-match table."""
     tm = team_match.copy()
-    if drst_runs is not None and Path(drst_runs).exists():
-        tm = tm.merge(load_from_drst(drst_runs), on=["match_id", "def_team"], how="left")
-    else:
-        tm["load"] = tm["Xhat_mean"]
-        tm["load_source"] = "X̂ medio (esposizione attesa dal solo attacco)"
+    tm["load"] = tm["danger_z_mean"]
+    tm["load_source"] = LOAD_SOURCE
     return tm
 
 
 def team_axes(tm: pd.DataFrame) -> pd.DataFrame:
-    """Una riga per squadra: carico, risposta, tiri concessi per partita."""
+    """One row per team: load, response, shots conceded per match."""
     cols = {"load": "mean", "DRF": "mean", "DRF_opt": "mean", "DRF_car": "mean",
             "shots_conceded": "mean", "match_id": "nunique"}
     cols = {k: v for k, v in cols.items() if k in tm}

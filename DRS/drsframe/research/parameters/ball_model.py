@@ -1,8 +1,8 @@
-"""Modello della palla rasoterra misurato sul tracking (non stimato sull'esito).
+"""Ground-ball model measured on the tracking (not estimated on the outcome).
 
-Passaggi rasoterra riusciti: t = (inizio possesso del ricevitore - calcio) / 10 Hz,
-d = spostamento della palla tra i due frame. Regressione mediana t = kick + d / v_ball
-(robusta a deviazioni e controlli lunghi).
+Successful ground passes: t = (start of the receiver's possession - kick) / 10 Hz,
+d = ball displacement between the two frames. Median regression t = kick + d / v_ball
+(robust to deflections and long controls).
 """
 import sys, glob, numpy as np, pandas as pd, statsmodels.formula.api as smf
 sys.path.insert(0, '/home/claude/aerial')
@@ -20,8 +20,8 @@ d = pd.DataFrame(rows); d = d[(d.d > 3) & (d.t <= 6)]
 q = smf.quantreg('t ~ d', d).fit(q=0.5)
 kick, slope = q.params['Intercept'], q.params['d']
 ci = q.conf_int()
-print(f'passaggi rasoterra riusciti: {len(d)}')
+print(f'successful ground passes: {len(d)}')
 print(f'kick = {kick:.3f} s  CI [{ci.loc["Intercept",0]:.3f}, {ci.loc["Intercept",1]:.3f}]')
 print(f'v_ball = {1/slope:.2f} m/s  CI [{1/ci.loc["d",1]:.2f}, {1/ci.loc["d",0]:.2f}]')
 for lo, hi in [(3,10),(10,20),(20,30),(30,50)]:
-    s = d[(d.d>=lo)&(d.d<hi)]; print(f'  {lo}-{hi} m: n={len(s)} t mediano {s.t.median():.2f}  previsto {kick+slope*s.d.median():.2f}')
+    s = d[(d.d>=lo)&(d.d<hi)]; print(f'  {lo}-{hi} m: n={len(s)} median t {s.t.median():.2f}  predicted {kick+slope*s.d.median():.2f}')

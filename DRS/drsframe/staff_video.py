@@ -42,23 +42,26 @@ from .exposure import compute_exposure  # noqa: E402
 from .io import load_match  # noqa: E402
 
 # ---------------------------------------------------------------------------
-# stile: vedi DESIGN.md (lavagna dell'allenatore). Nessun colore o font fuori da qui.
+# style: see DESIGN.md (the coach's board). No colour or font outside this block.
 # ---------------------------------------------------------------------------
 
-FRAME = "#D9DCD6"     # cornice
-INK = "#1B1F1C"       # testo
-INK2 = "#4F5752"      # testo secondario
-TRACK = "#C4C8C1"     # binario di barre e curva
-BOARD = "#3F7A4D"     # campo (lavagna)
-LINES = "#EEF3EC"     # linee del campo
-CHALK = "#F4F4EE"     # gesso: segni neutri sul campo
-RED = "#D7263D"       # pennarello rosso: spazio concesso, l'unico accento
+FRAME = "#D9DCD6"     # frame
+INK = "#1B1F1C"       # text
+INK2 = "#4F5752"      # secondary text
+TRACK = "#C4C8C1"     # track of bars and curve
+BOARD = "#3F7A4D"     # pitch (board)
+LINES = "#EEF3EC"     # pitch lines
+CHALK = "#F4F4EE"     # chalk: neutral marks on the pitch
+RED = "#D7263D"       # red marker: space conceded, the only accent
 BETTER = "#2B6CB0"    # better than normal (off the pitch only); diverging pole opposite RED
 NORMAL = "#7D847F"    # within normal: neutral midpoint of the diverging scale
+LINK = INK            # matchup links on the pitch
+EDGE = INK            # outline of the counters
+HALO = INK            # halo behind distance labels
 GOOD, MID = BETTER, NORMAL   # old names
 BG = FRAME
 SPACE = RED
-# retrocompatibilita' con chi importava i nomi vecchi
+# backward compatibility for code importing the old names
 TXT, TXT2, BAD, WARN, HL, NEUTRAL, DEF, ATT = INK, INK2, RED, MID, INK, INK2, INK, CHALK
 
 _FONT_DIR = Path(__file__).with_name("assets") / "fonts"
@@ -67,18 +70,39 @@ for _f in _FONT_DIR.glob("*.ttf"):
 _HAS_PLEX = any(_FONT_DIR.glob("IBMPlex*.ttf"))
 COND = "IBM Plex Sans Condensed" if _HAS_PLEX else "DejaVu Sans"
 SERIF = BODY = COND   # one family only: Regular for sentences, Medium for labels, SemiBold for titles
-SKETCH = (0.6, 110.0, 2.0)         # tratto a mano: ampiezza, lunghezza d'onda, casualita'
-CHALK_STROKE = [patheffects.withStroke(linewidth=4, foreground=BOARD)]   # alone nel colore del campo
+SKETCH = (0.6, 110.0, 2.0)         # hand-drawn stroke: amplitude, wavelength, randomness
+CHALK_STROKE = [patheffects.withStroke(linewidth=4, foreground=BOARD)]   # halo in the pitch colour
+
+THEMES = {
+    "light": dict(FRAME="#D9DCD6", INK="#1B1F1C", INK2="#4F5752", TRACK="#C4C8C1", BOARD="#3F7A4D",
+                  LINES="#EEF3EC", CHALK="#F4F4EE", RED="#D7263D", BETTER="#2B6CB0", NORMAL="#7D847F",
+                  LINK="#1B1F1C", EDGE="#1B1F1C", HALO="#1B1F1C"),
+    # dark: desaturated pitch so marks separate by lightness; red 3.9:1 on the pitch even without casing,
+    # chalk 12:1; every counter gets a chalk edge so dark kits (navy, black) stay visible.
+    "dark": dict(FRAME="#0F1512", INK="#ECEFEA", INK2="#9AA59E", TRACK="#2A332E", BOARD="#1C3324",
+                 LINES="#4E6B57", CHALK="#F4F4EE", RED="#F0505A", BETTER="#5B9BE0", NORMAL="#8A938D",
+                 LINK="#C9CFCA", EDGE="#F4F4EE", HALO="#0F1512"),
+}
 
 
-def _t(fig_or_ax, x, y, s, size, color=INK, family=None, weight="regular", **kw):
-    """Sentence text: IBM Plex Sans Condensed Regular."""
-    return fig_or_ax.text(x, y, s, fontsize=size, color=color, fontfamily=family or COND,
+def set_theme(name: str = "light") -> None:
+    """Switch every colour used by the drawing functions (they read module globals at call time)."""
+    g = globals()
+    g.update(THEMES[name])
+    g["BG"], g["SPACE"], g["GOOD"], g["MID"] = g["FRAME"], g["RED"], g["BETTER"], g["NORMAL"]
+    g["CHALK_STROKE"] = [patheffects.withStroke(linewidth=4, foreground=g["BOARD"])]
+    if "RESERVED" in g:
+        g["RESERVED"].update({"pitch": g["BOARD"], "open lane": g["RED"]})
+
+
+def _t(fig_or_ax, x, y, s, size, color=None, family=None, weight="regular", **kw):
+    """Sentence text: IBM Plex Sans Condensed Regular. color=None follows the current theme."""
+    return fig_or_ax.text(x, y, s, fontsize=size, color=INK if color is None else color, fontfamily=family or COND,
                           fontweight=weight, **kw)
 
 
-def _c(fig_or_ax, x, y, s, size, color=INK, weight="medium", **kw):
-    """Testo condensato (etichette, valori, titoli)."""
+def _c(fig_or_ax, x, y, s, size, color=None, weight="medium", **kw):
+    """Condensed text (labels, values, titles)."""
     return _t(fig_or_ax, x, y, s, size, color=color, family=COND, weight=weight, **kw)
 
 
@@ -103,7 +127,7 @@ def _hex2rgb(h):
 
 
 def team_kits(data_root, match_id: int) -> dict:
-    """{team_id: (colore maglia, colore numero)} da match.json."""
+    """{team_id: (kit colour, number colour)} from match.json."""
     import json
     from .io import _match_dir
     d = _match_dir(Path(data_root), match_id)
@@ -155,56 +179,22 @@ def pick_kits(kits: dict, def_team: int, att_team: int) -> tuple:
 
 
 def fmt_ratio(r, lang="en") -> str:
-    """Multiplo del normale in parole: '4 volte', 'piu' di 4 volte', '0,6 volte'."""
+    """Multiple of normal in words: '4 times', 'over 4 times', '0.6 times'."""
     if not np.isfinite(r):
         return "–"
-    if lang == "it":
-        if r >= 3.95:
-            return "più di 4 volte"
-        return f"{r:.1f}".replace(".", ",").replace(",0", "") + " volte"
     if r >= 3.95:
         return "over 4 times"
     return f"{r:.1f}".replace(".0", "") + " times"
 
 
 TEXT = {
-    "it": dict(
-        lang="it", attack="attacca verso destra", defends="difende", vs="contro",
-        run="corsa senza palla", poss="possesso palla al piede", of="di",
-        space="Spazio concesso", normal="normale", the_normal="il normale",
-        better="meglio del normale", inline="nella norma", worse="più del normale",
-        carrier="Al portatore", lanes="Sulle linee di passaggio", of_avg="lo spazio di una difesa media",
-        tick="La tacca nera è lo spazio normale.",
-        key_lane="Linea di passaggio libera", key_pair="Chi segue chi, e a che distanza",
-        key_dim="Giocatori lontani dall'azione", free_tag="libero",
-        free="è libero", free_reason="nessuno arriva prima della palla", partly="è coperto solo in parte",
-        follows="lo segue {name}, a {d:.0f}\u00a0m", not_gs="ma non tra lui e la porta",
-        no_press="nessuno pressa il portatore", shot="Finisce con un tiro", no_shot="Nessun tiro",
-        shot_short="Tiro",
-        danger="Pericolo dell'attacco {lvl}, il {k}° della partita", d_high="alto", d_mid="medio", d_low="basso",
-        timeline="Spazio concesso nel tempo (1 = normale)",
-        ref_title="Come l'ha difeso {team}",
-        ref_sub="Stesso tipo di attacco, posizioni simili, stesso pericolo atteso. {n} casi simili nel campionato.",
-        compare="Stesso attacco, due risposte", ours="Nella partita", best="Miglior risposta osservata",
-        shots_rate="Dopo attacchi simili si tira nel {p:.0f}% dei casi ({n} casi)",
-        no_ref="Nessun riferimento affidabile: meno di 5 attacchi simili nel campionato",
-        verdict="{team} ha concesso {r} lo spazio normale",
-        legend_title="Come leggere il video",
-        legend_1="Chi ha la palla attacca sempre verso destra.",
-        legend_2="Spazio concesso 1 = quello che lascia una difesa media del campionato nella stessa situazione.",
-        legend_3="Le pedine hanno i colori delle maglie; accanto al nome di ogni squadra c’è il suo colore.",
-        clip="Episodio {k} di {n}", unmarked="nessuno lo segue", nearest="il più vicino è {name}, a {d:.0f}\u00a0m",
-        seconds="secondi", ref_line="{team} ha concesso {r} lo spazio normale in un attacco simile",
-        top_title="I {n} episodi più significativi",
-        top_sub="Attacchi pericolosi difesi peggio di una difesa media nella stessa situazione, su {m} partite.",
-    ),
     "en": dict(
         lang="en", attack="attacking to the right", defends="defending", vs="against",
         run="off-ball run", poss="ball carry", of="by",
         space="Space conceded", normal="normal", the_normal="normal",
         better="better than normal", inline="normal", worse="more than normal",
         carrier="To the ball carrier", lanes="On passing lanes", of_avg="the space of an average defence",
-        tick="The black tick marks normal space.",
+        tick="The tick marks normal space.",
         key_lane="Open passing lane", key_pair="Who tracks whom, and how far away",
         key_dim="Players away from the action", free_tag="free",
         free="is free", free_reason="nobody gets there before the ball", partly="is only partly covered",
@@ -235,7 +225,7 @@ def _ord(k: int) -> str:
 
 
 # ---------------------------------------------------------------------------
-# dati di un episodio
+# data of one episode
 # ---------------------------------------------------------------------------
 
 @dataclass
@@ -246,8 +236,8 @@ class Episode:
     event: pd.Series
     t0: int
     t1: int
-    e0: int          # indice di inizio evento
-    e1: int          # indice di fine evento
+    e0: int          # index of the event start
+    e1: int          # index of the event end
     t_freeze: int
     t_shot: int | None
     ratio: np.ndarray
@@ -269,17 +259,17 @@ def _ratio(x, xh, floor, w):
 
 
 def _contiguous_window(st, t0: int, t1: int, e0: int, e1: int, max_gap_frames: int) -> tuple[int, int]:
-    """Restringe [t0, t1] al tratto continuo che contiene l'evento [e0, e1].
+    """Restrict [t0, t1] to the continuous stretch that contains the event [e0, e1].
 
-    Lo FrameState contiene solo i frame validi (una squadra in possesso), quindi due indici
-    vicini possono essere lontani nel tempo: dopo un tiro la palla esce, i frame di
-    interruzione mancano e l'indice successivo e' gia' la ripresa del gioco. In piu' ogni
-    frame e' orientato sulla squadra in possesso: se il possesso cambia, il campo si ribalta.
-    La finestra si ferma al primo buco di tempo, cambio di possesso o cambio di tempo.
+    The FrameState holds only valid frames (a team in possession), so two neighbouring
+    indices can be far apart in time: after a shot the ball goes out, the stoppage frames are
+    missing and the next index is already the restart. Moreover every frame is oriented on the
+    team in possession: if possession changes, the pitch flips.
+    The window stops at the first time gap, possession change or period change.
     """
     brk = ((np.diff(st.frame) > max_gap_frames)
            | (st.att_team[1:] != st.att_team[:-1])
-           | (st.period[1:] != st.period[:-1]))      # brk[i]: interruzione fra i e i+1
+           | (st.period[1:] != st.period[:-1]))      # brk[i]: break between i and i+1
     lo = e0
     while lo > t0 and not brk[lo - 1]:
         lo -= 1
@@ -314,13 +304,13 @@ def prepare_episode(res, data_root, cache_dir, event: pd.Series, pre_s=4.0, post
                        float(fr["Xhat_opt"].quantile(0.25)), w) if "Xhat_opt" in fm else ratio * np.nan
     xs = _smooth(fm["X"].to_numpy(float), w)
     t_freeze = e0 + int(np.nanargmax(xs[e0:e1 + 1])) if e1 >= e0 else e0
-    # tiro della squadra in possesso nella finestra
+    # shot by the team in possession inside the window
     a = res.attacks
     shots = a[(a.match_id == mid) & (a.event_type == "player_possession") & (a.end_type == "shot")
               & (a.team_id == event.team_id)]
     shots = shots[(shots.frame_end >= st.frame[t0]) & (shots.frame_end <= st.frame[t1])]
     t_shot = int(np.searchsorted(st.frame, shots.frame_end.iloc[0])) if len(shots) else None
-    if t_shot is not None:  # la clip finisce poco dopo il tiro, non sulla ripresa del gioco
+    if t_shot is not None:  # the clip ends shortly after the shot, not on the restart
         t1 = max(min(t1, t_shot + int(after_shot_s * cfg.fps)), e1)
     return Episode(st=st, extra=extra, players=md.players, event=event, t0=t0, t1=t1, e0=e0, e1=e1,
                    t_freeze=t_freeze, t_shot=t_shot, ratio=ratio, ratio_car=ratio_car, ratio_opt=ratio_opt,
@@ -333,7 +323,7 @@ def prepare_episode(res, data_root, cache_dir, event: pd.Series, pre_s=4.0, post
 
 
 # ---------------------------------------------------------------------------
-# lettura automatica in frasi
+# automatic reading in sentences
 # ---------------------------------------------------------------------------
 
 def _pname(players, pid):
@@ -342,7 +332,7 @@ def _pname(players, pid):
         return f"#{pid}"
     n = pl.at[pid, "number"]
     num = "" if n is None or (isinstance(n, float) and np.isnan(n)) else f"#{int(n)}\u00a0"
-    return f"{num}{pl.at[pid, 'short_name']}".replace(" ", "\u00a0")   # il nome non va mai a capo
+    return f"{num}{pl.at[pid, 'short_name']}".replace(" ", "\u00a0")   # the name never wraps
 
 
 def _sentence(s: str) -> str:
@@ -350,7 +340,7 @@ def _sentence(s: str) -> str:
 
 
 def callouts(ep: Episode, T: dict, t: int | None = None) -> list[dict]:
-    """Al massimo tre frasi sul fermo immagine, ciascuna legata al punto del campo a cui si riferisce."""
+    """At most three sentences on the freeze frame, each tied to the spot on the pitch it refers to."""
     st, ex = ep.st, ep.extra
     t = ep.t_freeze if t is None else t
     out = []
@@ -382,7 +372,7 @@ def callouts(ep: Episode, T: dict, t: int | None = None) -> list[dict]:
                    + _sentence(T["nearest"].format(name=_pname(ep.players, int(st.Did[t, d])), d=dd[d])))
             out.insert(0, dict(xy=st.A[t, s], text=txt, color=SPACE, kind="unmarked"))
     if len(out) >= 2 and out[0].get("kind") == "unmarked" and np.allclose(out[0]["xy"], out[1]["xy"]):
-        out.pop(1)  # stesso giocatore: "nessuno lo segue" dice gia' tutto
+        out.pop(1)  # same player: "nobody tracks him" already says it all
     c = st.carrier[t]
     if c >= 0 and st.press_carrier[t] < 0.3:
         out.append(dict(xy=st.A[t, c], text=_sentence(T["no_press"]), color=MID, kind="press"))
@@ -400,11 +390,11 @@ def _level(r, T):
 
 
 # ---------------------------------------------------------------------------
-# disegno
+# drawing
 # ---------------------------------------------------------------------------
 
 def draw_board(ax, L=105.0, W=68.0):
-    """Campo come lavagna tattica: verde piatto, linee bianche sottili, nessuna striscia."""
+    """Pitch as a tactical board: flat green, thin white lines, no stripes."""
     lw = 1.5
     ax.set_facecolor(FRAME)
     ax.add_patch(Rectangle((-L / 2 - 3, -W / 2 - 3), L + 6, W + 6, color=BOARD, zorder=0, lw=0))
@@ -427,17 +417,17 @@ def draw_board(ax, L=105.0, W=68.0):
     ax.axis("off")
 
 
-draw_pitch_light = draw_board   # nome precedente
+draw_pitch_light = draw_board   # previous name
 
 
 def _hand(artist):
-    """Tratto a mano libera (pennarello) per i segni sul campo."""
+    """Freehand stroke (marker) for the marks on the pitch."""
     artist.set_sketch_params(*SKETCH)
     return artist
 
 
 def _bar(ax, r, color, height=0.6):
-    """Barra piatta 0-4, angoli vivi, tacca scura sul normale (1)."""
+    """Flat 0-4 bar, sharp corners, dark tick at normal (1)."""
     ax.clear()
     ax.set_xlim(0, 4); ax.set_ylim(0, 1); ax.axis("off")
     y = 0.5 - height / 2
@@ -449,13 +439,13 @@ def _bar(ax, r, color, height=0.6):
 
 
 def _swatch(fig, x, y, kit, r=0.0075):
-    """Pedina-campione accanto al nome della squadra (coordinate della figura, 16:9)."""
+    """Counter next to the team name (figure coordinates, 16:9)."""
     from matplotlib.patches import Ellipse
     fig.add_artist(Ellipse((x, y), 2 * r * 9 / 16, 2 * r, transform=fig.transFigure, fc=kit[0], ec=INK, lw=1))
 
 
 def _team_line(fig, x_right, y, name, kit, size=15):
-    """Nome squadra allineato a destra con la sua pedina-campione a sinistra del nome."""
+    """Team name right-aligned with its counter to the left of the name."""
     t = _c(fig, x_right, y, name, size, va="center", ha="right")
     fig.canvas.draw()
     bb = t.get_window_extent().transformed(fig.transFigure.inverted())
@@ -463,7 +453,7 @@ def _team_line(fig, x_right, y, name, kit, size=15):
 
 
 def _team_pair(fig, x, y, d_name, d_kit, a_name, a_kit, size=24, vs="against"):
-    """Nome difesa (grande) con pedina, poi 'contro' e attacco con pedina, allineati a sinistra."""
+    """Defence name (large) with counter, then 'against' and the attack with counter, left-aligned."""
     fig.canvas.draw()
     inv = fig.transFigure.inverted()
     _swatch(fig, x + 0.006, y, d_kit, r=0.009)
@@ -477,10 +467,10 @@ def _team_pair(fig, x, y, d_name, d_kit, a_name, a_kit, size=24, vs="against"):
     _c(fig, x2 + 0.020, y, a_name, S, color=INK2, va="center")
 
 
-# --- scena: cosa conta in un fotogramma -------------------------------------------------------
+# --- scene: what matters in a frame -------------------------------------------------------
 
 def focus(ep: Episode, t: int) -> dict:
-    """Chi conta nel fotogramma t: portatore, protagonista, le due opzioni piu' scoperte, i loro marcatori."""
+    """Who matters in frame t: carrier, protagonist, the two most open options, their markers."""
     st, xo = ep.st, ep.extra["x_opt"][t]
     aok, dok = st.Aid[t] >= 0, st.Did[t] >= 0
     c = int(st.carrier[t]) if st.carrier[t] >= 0 else -1
@@ -501,7 +491,7 @@ def focus(ep: Episode, t: int) -> dict:
 
 
 def _spread(P: np.ndarray, ok: np.ndarray, min_d: float = 2.3, iters: int = 6) -> np.ndarray:
-    """Allontana di quel poco che basta le pedine sovrapposte (solo disegno; le distanze scritte sono vere)."""
+    """Nudge overlapping counters apart by just enough (drawing only; the written distances are true)."""
     Q = P.copy()
     idx = np.where(ok)[0]
     for _ in range(iters):
@@ -522,7 +512,7 @@ def _spread(P: np.ndarray, ok: np.ndarray, min_d: float = 2.3, iters: int = 6) -
 
 
 def view_box(ep: Episode, ax, t_from: int, t_to: int, pad: float = 9.0, min_w: float = 48.0):
-    """Inquadratura fissa sulla zona dell'azione (stessa per tutta la clip), nel rapporto dell'asse."""
+    """Fixed framing on the area of the action (the same for the whole clip), in the axis aspect ratio."""
     st = ep.st
     pts = []
     for t in range(t_from, t_to + 1, 2):
@@ -548,8 +538,10 @@ def view_box(ep: Episode, ax, t_from: int, t_to: int, pad: float = 9.0, min_w: f
 
 
 def draw_scene(ax, ep: Episode, t: int, T: dict, numd: dict | None = None, trails: bool = True,
-               label: bool = True) -> list:
-    """Disegna il fotogramma t in tre strati: contesto sbiadito, accoppiamenti, linee di passaggio libere."""
+               label: bool = True, layers: tuple = (1, 2, 3), free_tag: bool = True, ring: bool = True,
+               P_override=None) -> list:
+    """Draw frame t in three layers: faded context (1), matchups (2), open passing
+    lanes (3). `layers` chooses which layers to draw (to explain the board one step at a time)."""
     from matplotlib.patches import FancyArrowPatch, Polygon
     st, cfg_fps = ep.st, None
     out = []
@@ -562,12 +554,12 @@ def draw_scene(ax, ep: Episode, t: int, T: dict, numd: dict | None = None, trail
     fa = np.zeros(11, bool); fa[F["att"]] = True
     fd = np.zeros(11, bool); fd[F["deff"]] = True
     dimA, dimD = aok & ~fa, dok & ~fd
-    # 1. contesto
+    # 1. context
     for msk, Pm, kit in ((dimA, PA, ep.att_kit), (dimD, PD, ep.def_kit)):
         if msk.any():
-            out.append(ax.scatter(*Pm[msk].T, s=110, c=kit[0], ec=INK, lw=0.6, alpha=0.55, zorder=3))
-    # 2. linee di passaggio libere (dalla palla all'opzione)
-    for j in F["opts"]:
+            out.append(ax.scatter(*Pm[msk].T, s=110, c=kit[0], ec=EDGE, lw=0.6, alpha=0.55, zorder=3))
+    # 2. open passing lanes (from the ball to the option)
+    for j in (F["opts"] if 3 in layers else []):
         v = PA[j] - b
         n = np.hypot(*v)
         if n < 1.5:
@@ -579,39 +571,39 @@ def draw_scene(ax, ep: Episode, t: int, T: dict, numd: dict | None = None, trail
                                                 color=RED, shrinkA=6, shrinkB=15, zorder=4,
                                                 path_effects=[patheffects.withStroke(linewidth=6, foreground=CHALK),
                                                               patheffects.Normal()])))
-    # 3. accoppiamenti
-    for a, (d, dist) in F["pairs"].items():
-        out += ax.plot([PA[a][0], PD[d][0]], [PA[a][1], PD[d][1]], color=INK, lw=3.2, zorder=4,
+    # 3. matchups
+    for a, (d, dist) in (F["pairs"].items() if 2 in layers else []):
+        out += ax.plot([PA[a][0], PD[d][0]], [PA[a][1], PD[d][1]], color=LINK, lw=3.2, zorder=4,
                        solid_capstyle="round")
         m = (PA[a] + PD[d]) / 2
         v = PD[d] - PA[a]
         ln = float(np.hypot(*v))
-        off = (0, 0) if ln >= 6 else tuple(np.array([-v[1], v[0]]) / max(ln, 1e-6) * 22)  # legame corto: a lato
+        off = (0, 0) if ln >= 6 else tuple(np.array([-v[1], v[0]]) / max(ln, 1e-6) * 22)  # short link: to the side
         out.append(ax.annotate(f"{dist:.0f} m", xy=m, xytext=off, textcoords="offset points", fontsize=S,
                                fontfamily=COND, fontweight="semibold", color=CHALK, ha="center", va="center",
-                               zorder=8, path_effects=[patheffects.withStroke(linewidth=4, foreground=INK)]))
-    # giocatori in primo piano
+                               zorder=8, path_effects=[patheffects.withStroke(linewidth=4, foreground=HALO)]))
+    # players in the foreground
     for msk, Pm, kit, ids in ((fa & aok, PA, ep.att_kit, st.Aid[t]), (fd & dok, PD, ep.def_kit, st.Did[t])):
         if not msk.any():
             continue
-        out.append(ax.scatter(*Pm[msk].T, s=320, c=kit[0], ec=INK, lw=1.2, zorder=5))
+        out.append(ax.scatter(*Pm[msk].T, s=320, c=kit[0], ec=EDGE, lw=1.4, zorder=5))
         if numd is not None:
             for j in np.where(msk)[0]:
                 n_ = numd.get(int(ids[j]))
                 if n_ is not None and not (isinstance(n_, float) and np.isnan(n_)):
                     out.append(ax.text(*Pm[j], str(int(n_)), fontsize=10, ha="center", va="center",
                                        color=kit[1], fontfamily=COND, fontweight="semibold", zorder=7.5))
-    # opzioni libere: etichetta
-    for j in F["opts"]:
+    # open options: label
+    for j in (F["opts"] if (3 in layers and free_tag) else []):
         if j not in F["pairs"] or st.cover[t, j] < 0.3:
             out.append(ax.annotate(T["free_tag"], xy=PA[j], xytext=(0, -17), textcoords="offset points",
                                    fontsize=S, fontfamily=COND, fontweight="semibold", color=CHALK, ha="center",
                                    va="top", zorder=8,
                                    path_effects=[patheffects.withStroke(linewidth=4, foreground=RED)]))
-    out.append(ax.scatter([b[0]], [b[1]], s=60, c="white", ec=INK, lw=1.2, zorder=7))
-    # protagonista
+    out.append(ax.scatter([b[0]], [b[1]], s=60, c="white", ec="#1B1F1C", lw=1.2, zorder=7))
+    # protagonist
     s = F["s"]
-    if s >= 0:
+    if s >= 0 and ring:
         out.append(_hand(ax.scatter([PA[s][0]], [PA[s][1]], s=1000, facecolors="none", edgecolors=CHALK,
                                     linewidths=2.6, zorder=6)))
         if label:
@@ -623,7 +615,7 @@ def draw_scene(ax, ep: Episode, t: int, T: dict, numd: dict | None = None, trail
 
 
 def scene_key(fig, x, y, T, size=15):
-    """Legenda dei tre segni, in coordinate della figura."""
+    """Legend of the three marks, in figure coordinates."""
     from matplotlib.lines import Line2D
     from matplotlib.patches import Ellipse, FancyArrowPatch
     dy = 0.036
@@ -664,7 +656,7 @@ def render_clip(ep: Episode, out_path: Path, T: dict, cfg: Config, header: str, 
     b_opt = fig.add_axes([X0, 0.435, X1 - X0, 0.028])
     tl = fig.add_axes([0.045, 0.045, 0.93, 0.075], facecolor=FRAME)
 
-    # intestazione
+    # header
     _c(fig, 0.014, 0.972, header, 30, weight="semibold", va="top")
     _t(fig, 0.014, 0.921, subheader, M, color=INK2, va="top")
     shot = bool(ep.event.lead_to_shot)
@@ -677,7 +669,7 @@ def render_clip(ep: Episode, out_path: Path, T: dict, cfg: Config, header: str, 
        transform=ax.transAxes, path_effects=CHALK_STROKE)
     vcx = view_box(ep, ax, ep.t0, ep.t1)
 
-    # colonna destra
+    # right column
     _c(fig, X0, 0.83, T["space"], M, color=INK2, va="top")
     big = _c(fig, X0, 0.80, "", XXL, weight="semibold", va="top")
     _t(fig, X0, 0.722, T["of_avg"], S, color=INK2, va="top")
@@ -693,7 +685,7 @@ def render_clip(ep: Episode, out_path: Path, T: dict, cfg: Config, header: str, 
                                                        o=_ord(int(ep.event.rank_danger_in_match))), 34),
        15, color=INK2, va="top", linespacing=1.3)
 
-    # curva nel tempo
+    # curve over time
     tt = (st.frame[ep.t0:ep.t1 + 1] - st.frame[ep.t0]) / cfg.fps
     rr = ep.ratio[ep.t0:ep.t1 + 1]
     es = (st.frame[ep.e0] - st.frame[ep.t0]) / cfg.fps
@@ -720,7 +712,7 @@ def render_clip(ep: Episode, out_path: Path, T: dict, cfg: Config, header: str, 
         sp.set_visible(False)
     _t(tl, 0.0, 1.12, T["timeline"], XS, color=INK2, transform=tl.transAxes)
 
-    # campo
+    # pitch
     trail_p, = ax.plot([], [], color=CHALK, lw=2.2, alpha=0.7, zorder=4, solid_capstyle="round")
     trail_b, = ax.plot([], [], color=CHALK, lw=1.3, alpha=0.55, ls=(0, (1, 2.5)), zorder=4)
     layer = []
@@ -782,9 +774,10 @@ def render_clip(ep: Episode, out_path: Path, T: dict, cfg: Config, header: str, 
     return out_path
 
 
-def text_card(out: Path, title: str, lines: list[str], cfg: Config, color=INK, kicker: str | None = None,
+def text_card(out: Path, title: str, lines: list[str], cfg: Config, color=None, kicker: str | None = None,
               ratio: float | None = None, T: dict | None = None) -> Path:
-    """Scheda: titolo condensato grande, frasi in serif, allineato a sinistra, nessun ornamento."""
+    color = INK if color is None else color
+    """Card: large condensed title, sentences in serif, left-aligned, no ornament."""
     fig = plt.figure(figsize=(16, 9), facecolor=FRAME, dpi=120)
     y = 0.74
     if kicker:
@@ -807,23 +800,24 @@ def text_card(out: Path, title: str, lines: list[str], cfg: Config, color=INK, k
 
 
 def compare_card(out: Path, ep: Episode, ref: Episode, T: dict, shot_rate: float, n_ref: int,
-                 cfg: Config) -> Path:
+                 cfg: Config, ratios: tuple | None = None) -> Path:
+    """ratios: optional (ep, ref) values to show instead of the freeze-frame ratio (e.g. whole-run)."""
     lang = T["lang"]
     fig = plt.figure(figsize=(16, 9), facecolor=FRAME, dpi=120)
     _c(fig, 0.025, 0.955, T["compare"], XL, weight="semibold", va="top")
     _t(fig, 0.975, 0.945, T["shots_rate"].format(p=100 * shot_rate, n=n_ref), S, color=INK2, ha="right", va="top")
-    for e, name, x0 in ((ep, T["ours"], 0.02), (ref, T["best"], 0.51)):
+    for q, (e, name, x0) in enumerate(((ep, T["ours"], 0.02), (ref, T["best"], 0.51))):
         ax = fig.add_axes([x0, 0.25, 0.47, 0.57])
         draw_board(ax, e.st.pitch_length, e.st.pitch_width)
         t = e.t_freeze
         numd = e.players.drop_duplicates("id").set_index("id")["number"].to_dict()
         view_box(e, ax, max(e.t0, t - 10), min(e.t1, t + 10), pad=8.0, min_w=40.0)
         draw_scene(ax, e, t, T, numd, label=False)
-        r = e.ratio[t]
+        r = e.ratio[t] if ratios is None else ratios[q]
         _, col = _level(r, T)
         _t(fig, x0 + 0.005, 0.868, name, S, color=INK2)
         _team_pair(fig, x0 + 0.003, 0.842, e.def_name, e.def_kit, e.att_name, e.att_kit,
-                   vs="contro" if lang == "it" else "against")
+                   vs="against")
         out_shot = bool(e.event.lead_to_shot)
         _outcome(fig, x0 + 0.465, 0.842, out_shot, T, M)
         bx = fig.add_axes([x0 + 0.005, 0.150, 0.30, 0.022])
@@ -915,7 +909,7 @@ def _legend(out_dir: Path, T: dict, cfg: Config, title: str | None = None, sub: 
 
 def render_staff_highlights(res, data_root, cache_dir, match_id: int, out_dir, n: int = 3, lang: str = "en",
                             def_team=None) -> pd.DataFrame:
-    """Gli n episodi critici di una partita, piu' il montaggio con la legenda."""
+    """The n critical episodes of a match, plus the montage with the legend."""
     from .highlights import pick_episodes
 
     T = TEXT[lang]
@@ -936,7 +930,7 @@ def render_staff_highlights(res, data_root, cache_dir, match_id: int, out_dir, n
 
 def render_staff_top(res, data_root, cache_dir, out_dir, n: int = 10, lang: str = "en",
                      per_match: int = 2, per_team: int = 3, per_subtype: int | None = 2) -> pd.DataFrame:
-    """Gli n episodi piu' significativi di tutto il campionato (vedi highlights.pick_league_episodes)."""
+    """The n most telling episodes of the whole league (see highlights.pick_league_episodes)."""
     from .highlights import pick_league_episodes
 
     T = TEXT[lang]
@@ -946,7 +940,7 @@ def render_staff_top(res, data_root, cache_dir, out_dir, n: int = 10, lang: str 
                                per_subtype=per_subtype, fps=cfg.fps)
     rows = []
     for k, (_, e) in enumerate(eps.iterrows(), 1):
-        print(f"  episodio {k}/{len(eps)}: partita {int(e.match_id)}, minuto {int(e.minute_start)}", flush=True)
+        print(f"  episode {k}/{len(eps)}: match {int(e.match_id)}, minute {int(e.minute_start)}", flush=True)
         rows.append(render_episode(res, data_root, cache_dir, e, out_dir, lang, k, len(eps),
                                    stem=f"top{k:02d}_{int(e.match_id)}"))
     idx = pd.DataFrame(rows)

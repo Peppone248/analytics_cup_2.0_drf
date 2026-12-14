@@ -1,16 +1,16 @@
-"""Validazione della geometria contro l'esito reale dei passaggi (riusciti E falliti).
+"""Validation of the geometry against the real outcome of passes (successful AND failed).
 
-Per ogni passaggio osservato (aerial_diagnostics.py -> aerial_passes.csv) si prende il frame
-subito prima del calcio e si legge la copertura prevista del bersaglio dichiarato
-(player_targeted_id) in tre versioni:
+For every observed pass (aerial_diagnostics.py -> aerial_passes.csv) the frame
+just before the kick is taken and the predicted coverage of the declared target
+(player_targeted_id) is read in three versions:
 
-    C_terra  = drsframe v0.2 (solo rasoterra)
-    C_nuova  = min(C_terra, C_alto)          (cfg.aerial = True)
-    C_tipo   = C_terra se il passaggio e' partito basso, C_alto se e' partito alto
-               (usa il tipo osservato dalla z: solo per validare, mai dentro X(t))
+    C_ground = drsframe v0.2 (ground only)
+    C_new    = min(C_ground, C_aerial)       (cfg.aerial = True)
+    C_type   = C_ground if the pass started low, C_aerial if it started high
+               (uses the type observed from z: for validation only, never inside X(t))
 
-Esito: la difesa tocca per prima la palla (possesso successivo della squadra che difende).
-Metriche: AUROC per tutti i passaggi, per i rasoterra e per gli alti; CI bootstrap per partita.
+Outcome: the defence touches the ball first (next possession of the defending team).
+Metrics: AUROC for all passes, for ground passes and for aerial passes; per-match bootstrap CI.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ T_FIELDS = None
 
 
 def full_state_without_coverage(md):
-    """FrameState completo (orientamento, velocita', slot) senza copertura ne' marcatura."""
+    """Full FrameState (orientation, velocities, slots) without coverage or marking."""
     cov, mark = G._coverage_chunk, G._marking
     G._coverage_chunk = lambda *a, **k: None
     G._marking = lambda *a, **k: None
@@ -55,7 +55,7 @@ def coverage(st, cfg):
 
 
 def coverage_air_only(st, cfg):
-    """C_alto da solo (stessa formula di geometry.py, senza il min con il rasoterra)."""
+    """C_aerial alone (same formula as geometry.py, without the min with the ground version)."""
     A, Av, D, Dv = st.A, st.Av, st.D, st.Dv
     b = st.ball[:, :2]
     L, W = st.pitch_length, st.pitch_width
@@ -95,11 +95,11 @@ def process(root, mid, passes):
     c_new, air = coverage(sub, Config(aerial=True))
     c_air = coverage_air_only(sub, Config())
     out = passes.loc[keep].copy()
-    out["C_terra"] = c_ground[k, ts]
-    out["C_nuova"] = c_new[k, ts]
-    out["C_alto"] = c_air[k, ts]
+    out["C_ground"] = c_ground[k, ts]
+    out["C_new"] = c_new[k, ts]
+    out["C_aerial"] = c_air[k, ts]
     out["air_mode"] = air[k, ts]
-    # quota di opzioni (tutti i compagni, non solo il bersaglio) che passano alla consegna alta
+    # share of options (all teammates, not only the target) that switch to the aerial delivery
     valid = (sub.Aid >= 0) & ~sub.Agk
     valid[k, np.clip(sub.carrier, 0, 10)] &= sub.carrier < 0
     out["share_options_air"] = (air & valid).sum(1) / np.maximum(valid.sum(1), 1)
@@ -143,26 +143,26 @@ def main():
     for mid, g in P.groupby("match_id"):
         parts.append(process(a.data, mid, g)); print("match", mid, len(parts[-1]), flush=True)
     df = pd.concat(parts, ignore_index=True)
-    df["C_tipo"] = np.where(df.aerial, df.C_alto, df.C_terra)
+    df["C_type"] = np.where(df.aerial, df.C_aerial, df.C_ground)
     df["def_first"] = df.def_first.astype(int)
     df.to_csv(a.out, index=False)
     report(df)
 
 
 def report(df):
-    print(f"\npassaggi validati: {len(df)} (alti {df.aerial.sum()}), match {df.match_id.nunique()}")
-    print(f"bersagli passati alla consegna alta: tutti {df.air_mode.mean():.1%} | "
-          f"rasoterra {df[~df.aerial].air_mode.mean():.1%} | alti {df[df.aerial].air_mode.mean():.1%}")
-    print(f"opzioni (tutti i compagni) passate alla consegna alta: {df.share_options_air.mean():.1%}")
-    print("\nla difesa tocca per prima:", df.groupby("aerial").def_first.mean().round(3).to_dict())
-    for name, s in [("tutti", df), ("rasoterra", df[~df.aerial]), ("alti", df[df.aerial])]:
+    print(f"\nvalidated passes: {len(df)} (aerial {df.aerial.sum()}), matches {df.match_id.nunique()}")
+    print(f"targets switched to the aerial delivery: all {df.air_mode.mean():.1%} | "
+          f"ground {df[~df.aerial].air_mode.mean():.1%} | aerial {df[df.aerial].air_mode.mean():.1%}")
+    print(f"options (all teammates) switched to the aerial delivery: {df.share_options_air.mean():.1%}")
+    print("\nthe defence touches first:", df.groupby("aerial").def_first.mean().round(3).to_dict())
+    for name, s in [("all", df), ("ground", df[~df.aerial]), ("aerial", df[df.aerial])]:
         print(f"\n[{name}] n={len(s)}")
-        for col in ["C_terra", "C_nuova", "C_tipo"]:
+        for col in ["C_ground", "C_new", "C_type"]:
             auc, ci = auc_ci(s, col)
-            print(f"   AUROC {col:8s} {auc:.3f}  CI [{ci[0]:.3f}, {ci[1]:.3f}]   C medio {s[col].mean():.2f}")
-        for b in ["C_nuova", "C_tipo"]:
-            d, ci = diff_ci(s, "C_terra", b)
-            print(f"   delta {b} - C_terra: {d:+.3f}  CI [{ci[0]:+.3f}, {ci[1]:+.3f}]")
+            print(f"   AUROC {col:8s} {auc:.3f}  CI [{ci[0]:.3f}, {ci[1]:.3f}]   mean C {s[col].mean():.2f}")
+        for b in ["C_new", "C_type"]:
+            d, ci = diff_ci(s, "C_ground", b)
+            print(f"   delta {b} - C_ground: {d:+.3f}  CI [{ci[0]:+.3f}, {ci[1]:+.3f}]")
 
 
 if __name__ == "__main__":

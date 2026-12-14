@@ -1,10 +1,10 @@
-"""Profilo di verosimiglianza dei parametri fisici sui passaggi rasoterra.
+"""Likelihood profile of the physical parameters on ground passes.
 
-Per ogni valore in griglia di un parametro, gli altri liberi (piu' il collegamento logistico)
-sono ristimati. Si riporta la log-verosimiglianza profilo e il confronto con il massimo:
-2*(l_max - l) ~ chi2(1) -> sotto 3.84 il valore non e' distinguibile dal migliore al 95%.
-Con 12.587 osservazioni raggruppate in 20 partite la chi2 e' ottimistica: si guarda anche
-l'AUROC fuori campione (GroupKFold per partita) per capire se la differenza conta.
+For every grid value of a parameter, the others (free, plus the logistic link)
+are re-estimated. The profile log-likelihood is reported against the maximum:
+2*(l_max - l) ~ chi2(1) -> below 3.84 the value is indistinguishable from the best at 95%.
+With 12,587 observations grouped in 20 matches the chi2 is optimistic: the out-of-sample
+AUROC (GroupKFold by match) is also checked to see whether the difference matters.
 """
 import json, numpy as np, pandas as pd
 from sklearn.metrics import roc_auc_score
@@ -29,7 +29,7 @@ def prof(par, grid, free):
     for v in grid:
         fr = {k: b for k, b in free.items() if k != par}
         th, ll, _ = FP.fit(Sg, yg, dict(base, **{par: v}), fr, "ground", restart=False)
-        # AUROC fuori campione con lo stesso vincolo
+        # out-of-sample AUROC with the same constraint
         oof = np.full(N, np.nan)
         for tr, te in GroupKFold(5).split(yg, yg, mid):
             tk, _, _ = FP.fit(F.subset(Sg, tr), yg[tr], th, fr, "ground", x0=[th[k] for k in fr], restart=False)

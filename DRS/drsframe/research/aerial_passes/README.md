@@ -1,96 +1,96 @@
-# Passaggi alti: diagnostica sui 20 match
+# Aerial passes: diagnostics on the 20 matches
 
-Prova di studio (24 novembre 2026). Script: `aerial_diagnostics.py`.
+Exploratory study (24 November 2026). Script: `aerial_diagnostics.py`.
 
     python DRS/drsframe/research/aerial_passes/aerial_diagnostics.py --data E:/Projects/opendata/data/matches
 
-Metodo: finestra di volo dal calcio (`frame_end` del possesso) al possesso successivo (max 6 s);
-alto se nei frame rilevati la palla supera 2 m; la z e' usata come direzione (sale / scende),
-nessuna traiettoria inventata nei buchi; atterraggio = primo frame dopo il picco che scende
-sotto 1.5 m; chi tocca per primo = squadra del possesso successivo. Riusciti E falliti.
+Method: flight window from the kick (`frame_end` of the possession) to the next possession (max 6 s);
+a pass is aerial if the ball exceeds 2 m in the detected frames; z is used as a direction (rising /
+falling), with no trajectory invented across gaps; landing = first frame after the peak that falls
+below 1.5 m; first to touch = team of the next possession. Successful AND failed passes.
 
-| misura | valore |
+| measure | value |
 |---|---|
-| passaggi analizzati | 16.017 |
-| alti | 2.894 (18,1%; per partita 9–25%) |
-| contro `high_pass` (n = 12.772) | trovati 94,0%, falsi allarmi 0,53% |
-| alti etichettati non trovati (59) | picco tra 1,8 e 2,0 m: palloni a mezza altezza |
-| `high_pass` compilato | **solo sui riusciti** |
-| quota alti tra i riusciti / falliti | 9,8% / **60,2%** |
-| la difesa tocca per prima | rasoterra 7,4%, **alti 50,4%** |
-| tempo di volo alti (n = 2.713) | t = 1,27 s + 0,041 s/m · d, residuo sd 0,98 s |
-| velocita' media rasoterra osservata | 12,0 m/s (il modello usa 15 m/s + 0,3 s di calcio) |
+| passes analysed | 16,017 |
+| aerial | 2,894 (18.1%; per match 9–25%) |
+| against `high_pass` (n = 12,772) | found 94.0%, false alarms 0.53% |
+| labelled aerial but not found (59) | peak between 1.8 and 2.0 m: mid-height balls |
+| `high_pass` filled in | **only on successful passes** |
+| share of aerial among successful / failed | 9.8% / **60.2%** |
+| the defence touches first | ground 7.4%, **aerial 50.4%** |
+| aerial flight time (n = 2,713) | t = 1.27 s + 0.041 s/m · d, residual sd 0.98 s |
+| observed mean ground-pass speed | 12.0 m/s (the model uses 15 m/s + 0.3 s kick time) |
 
-Lettura: piu' di meta' dei passaggi alti e' fallita, e in meta' dei casi la palla la tocca
-prima la difesa. Usare solo l'etichetta `high_pass` scarterebbe proprio i casi in cui la
-difesa vince. Il picco "dentro un buco" del tracking non e' mai servito: le z estrapolate da
-SkillCorner danno la stessa classificazione dei soli frame rilevati (94,3% contro 94,0%).
+Reading: more than half of the aerial passes fail, and in half of the cases the defence touches
+the ball first. Using only the `high_pass` label would discard exactly the cases the defence
+wins. The peak "inside a gap" of the tracking was never needed: the z values extrapolated by
+SkillCorner give the same classification as the detected frames alone (94.3% against 94.0%).
 
-Tempo di volo per distanza (quartili, s): 5–15 m 1,0/1,4/2,0 · 15–25 m 1,4/1,7/2,4 ·
-25–35 m 1,8/2,1/2,5 · 35–50 m 2,5/2,8/3,3 · 50–80 m 3,1/3,6/4,1.
+Flight time by distance (quartiles, s): 5–15 m 1.0/1.4/2.0 · 15–25 m 1.4/1.7/2.4 ·
+25–35 m 1.8/2.1/2.5 · 35–50 m 2.5/2.8/3.3 · 50–80 m 3.1/3.6/4.1.
 
-## Copertura con passaggio alto (proposta, non ancora applicata al package)
+## Coverage with an aerial pass (proposal, not applied to the package)
 
-`aerial_coverage.patch` modifica `geometry.py` e `config.py` (`git apply` dalla root della repo):
+`aerial_coverage.patch` changes `geometry.py` and `config.py` (`git apply` from the repo root):
 
-- consegna alta: la linea di passaggio non si taglia, conta solo chi arriva prima sul punto di
-  ricezione entro il tempo di volo osservato `t = 1,27 + 0,041·d`;
-- la palla alta si gioca nello spazio: il bersaglio corre per tutto il volo (proiezione fino a 3 s);
-- `C_j = min(C_terra, C_alto)`; `p_ij` e' quella della consegna scelta, cosi' la LOO resta esatta;
-- `cfg.aerial = False` riproduce esattamente v0.2.
+- aerial delivery: the passing line cannot be cut, only whoever reaches the reception point first
+  within the observed flight time `t = 1.27 + 0.041·d` counts;
+- an aerial ball is played into space: the target runs for the whole flight (projection up to 3 s);
+- `C_j = min(C_ground, C_aerial)`; `p_ij` is the one of the chosen delivery, so the LOO stays exact;
+- `cfg.aerial = False` reproduces v0.2 exactly.
 
-`test_aerial_scenes.py` (4 test, passano): runner alle spalle di una linea piatta ferma
-(copertura 0,96 → 0,54; linea che scappa verso la porta 0,95; linea che sale 0,12),
-appoggio corto invariato, bersaglio marcato resta coperto, il min non aumenta mai la copertura.
+`test_aerial_scenes.py` (4 tests, passing): a runner behind a flat, stationary line
+(coverage 0.96 → 0.54; line retreating towards the goal 0.95; line stepping up 0.12),
+a short lay-off unchanged, a marked target stays covered, the min never increases coverage.
 
-`validate_aerial_coverage.py`: copertura prevista del bersaglio dichiarato nel frame prima del
-calcio contro chi tocca per primo, 14.925 passaggi (2.326 alti), CI bootstrap per partita.
+`validate_aerial_coverage.py`: predicted coverage of the declared target in the frame before the
+kick against who touches first, 14,925 passes (2,326 aerial), per-match bootstrap CI.
 
-| passaggi | AUROC v0.2 | AUROC con alto | delta |
+| passes | AUROC v0.2 | AUROC with aerial | delta |
 |---|---:|---:|---:|
-| tutti | 0,870 | 0,870 | 0,000 [−0,001, +0,001] |
-| rasoterra | 0,848 | 0,848 | 0,000 |
-| alti | 0,625 | 0,635 | **+0,010 [+0,003, +0,016]** |
+| all | 0.870 | 0.870 | 0.000 [−0.001, +0.001] |
+| ground | 0.848 | 0.848 | 0.000 |
+| aerial | 0.625 | 0.635 | **+0.010 [+0.003, +0.016]** |
 
-Lettura: la geometria rasoterra predice bene chi vince il pallone (0,85) e la modifica non la
-peggiora. Sui palloni alti migliora poco perche' la copertura satura (C medio 0,88): in aria
-arrivare in tempo non vuol dire vincere, il pallone si contende in duello (la difesa vince il
-50%). Il margine di arrivo non c'entra: con 0 s invece di 0,5 s l'AUROC sugli alti passa da
-0,64 a 0,65. Possibile evoluzione: confrontare l'arrivo del difensore con quello dell'attaccante.
+Reading: ground geometry predicts well who wins the ball (0.85) and the change does not make
+it worse. On aerial balls it improves little because coverage saturates (mean C 0.88): in the air
+arriving in time does not mean winning, the ball is contested in a duel (the defence wins
+50%). The arrival margin is not the issue: with 0 s instead of 0.5 s the AUROC on aerial passes goes
+from 0.64 to 0.65. Possible evolution: compare the defender's arrival with the attacker's.
 
-## Pipeline intera con la patch (24 novembre 2026, sera)
+## Whole pipeline with the patch (24 November 2026, evening)
 
-Due run nello stesso ambiente: `aerial=False` (v0.2) e `aerial=True`. Tabelle in `run_compare/`,
-confronto con `compare_runs.py`, diagnosi con `inspect_deep_runs.py`.
+Two runs in the same environment: `aerial=False` (v0.2) and `aerial=True`. Tables in `run_compare/`,
+comparison with `compare_runs.py`, diagnosis with `inspect_deep_runs.py`.
 
-| validazione | solo rasoterra | con alto |
+| validation | ground only | with aerial |
 |---|---:|---:|
-| corsa → tiro, OR per sd di R prima | 0,861 | 0,857 |
-| possesso → tiro, OR per sd di R prima | 0,926 | 0,930 |
-| canale opzioni → tiro (corse) | 0,901 | 0,901 |
-| canale portatore → perdita palla | 1,242 | 1,248 |
-| partita per partita, corsa → tiro (AUROC) | 13/20 | 13/20 |
-| split-half DRF / DRF_opt / DRF_car | 0,61 / 0,73 / 0,53 | 0,59 / 0,68 / 0,56 |
-| liberta' del runner → ricevuta, corse in profondita' (AUROC) | 0,790 | 0,787 |
-| liberta' media del runner, `behind` | 0,25 | 0,25 |
+| run → shot, OR per SD of R pre | 0.861 | 0.857 |
+| possession → shot, OR per SD of R pre | 0.926 | 0.930 |
+| options channel → shot (runs) | 0.901 | 0.901 |
+| carrier channel → turnover | 1.242 | 1.248 |
+| match by match, run → shot (AUROC) | 13/20 | 13/20 |
+| split-half DRF / DRF_opt / DRF_car | 0.61 / 0.73 / 0.53 | 0.59 / 0.68 / 0.56 |
+| runner freedom → received, deep runs (AUROC) | 0.790 | 0.787 |
+| mean runner freedom, `behind` | 0.25 | 0.25 |
 
-**Il punto debole non e' risolto.** La consegna alta scatta (77% delle opzioni oltre 40 m), ma
-la copertura scende solo da 0,99 a 0,975. Motivo: la copertura misura se un difensore *arriva*
-sul punto entro il volo, non se arriva *prima del runner*. Con 2,5–3 s di volo quasi ogni
-difensore entro ~17 m arriva in tempo, quindi le opzioni lontane restano sature in entrambi i
-modi. Lo stesso limite emerso nella validazione per passaggio (copertura alti 0,88, AUROC 0,63).
-La patch toglie l'artefatto del taglio di linea ma non tocca il collo di bottiglia, e costa un po'
-di stabilita' (split-half DRF_opt 0,73 → 0,68).
+**The weak point is not solved.** The aerial delivery triggers (77% of the options beyond 40 m), but
+coverage only drops from 0.99 to 0.975. Reason: coverage measures whether a defender *arrives*
+at the point within the flight, not whether they arrive *before the runner*. With 2.5–3 s of flight almost every
+defender within ~17 m arrives in time, so the far options stay saturated either
+way. The same limit appeared in the per-pass validation (aerial coverage 0.88, AUROC 0.63).
+The patch removes the line-cutting artefact but does not touch the bottleneck, and costs a little
+stability (split-half DRF_opt 0.73 → 0.68).
 
-Correzione candidata: per la consegna alta una gara difensore contro bersaglio sul punto
-d'arrivo (il difensore deve arrivare prima del runner, non solo prima della palla).
+Candidate fix: for the aerial delivery, a defender-versus-target race at the arrival
+point (the defender must arrive before the runner, not just before the ball).
 
-Attenzione: la cache `cache/*_state.npz` prodotta con v0.2 non ha il campo `air_mode`.
-Con il nuovo `geometry.py` va cancellata (i `*_frames.npz` si possono tenere).
+Warning: the `cache/*_state.npz` produced with v0.2 does not have the `air_mode` field.
+With the new `geometry.py` it must be deleted (the `*_frames.npz` can be kept).
 
-## Seconda prova: variante gara con parametri stimati (24 novembre 2026, notte)
+## Second test: race variant with estimated parameters (24 November 2026, night)
 
-Vedi `../parameters/README.md`. Anche la gara non lima il punto debole: rende piu' libere le corse
-in profondita' ma quella liberta' predice peggio chi viene servito (`behind`: AUROC 0,849 → 0,683).
-Il passaggio alto resta un limite dichiarato, ora con la diagnostica e due tentativi documentati.
-Default della pipeline: `aerial=False`, `accel=None`, parametri della letteratura (= v0.2).
+See `../parameters/README.md`. The race does not fix the weak point either: it makes deep runs more
+open, but that openness predicts worse who gets served (`behind`: AUROC 0.849 → 0.683).
+The aerial pass remains a declared limit, now with the diagnostics and two documented attempts.
+Pipeline default: `aerial=False`, `accel=None`, parameters from the literature (= v0.2).

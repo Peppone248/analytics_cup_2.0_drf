@@ -1,17 +1,17 @@
-"""Caricamento di un match SkillCorner opendata in array numpy frame-by-frame.
+"""Load a SkillCorner open-data match into frame-by-frame numpy arrays.
 
-Layout atteso (repo https://github.com/SkillCorner/opendata):
+Expected layout (repo https://github.com/SkillCorner/opendata):
     data/matches/{match_id}/{match_id}_tracking_extrapolated.jsonl
     data/matches/{match_id}/{match_id}_match.json
     data/matches/{match_id}/{match_id}_dynamic_events.csv
     data/matches/{match_id}/{match_id}_phases_of_play.csv
 
-Note sullo schema (verificate):
-- il tracking ha solo x, y, player_id per giocatore: team e ruolo vengono da match.json
-  con la chiave players[i].id (NON trackable_object);
-- le coordinate del tracking sono assolute e centrate (0,0 = centro campo); le squadre
-  cambiano lato all'intervallo;
-- le coordinate degli eventi sono gia' orientate nella direzione d'attacco.
+Notes on the schema (verified):
+- tracking has only x, y, player_id per player: team and role come from match.json
+  through the key players[i].id (NOT trackable_object);
+- tracking coordinates are absolute and centred (0,0 = centre of the pitch); teams
+  switch sides at half-time;
+- event coordinates are already oriented in the attacking direction.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-try:  # orjson e' ~5x piu' veloce sui 60k frame di una partita
+try:  # orjson is ~5x faster on the 60k frames of a match
     import orjson as _json
 
     def _loads(line: bytes):
@@ -39,13 +39,13 @@ class MatchData:
     pitch_width: float
     home_id: int
     away_id: int
-    frame: np.ndarray          # (T,) numero di frame SkillCorner
+    frame: np.ndarray          # (T,) SkillCorner frame number
     period: np.ndarray         # (T,)
-    pos: np.ndarray            # (T, N, 2) posizioni assolute, NaN se assente
+    pos: np.ndarray            # (T, N, 2) absolute positions, NaN if absent
     ball: np.ndarray           # (T, 3)
-    poss_team: np.ndarray      # (T,) team in possesso dal tracking, -1 se ignoto
-    poss_player: np.ndarray    # (T,) player_id in possesso dal tracking, -1 se ignoto
-    players: pd.DataFrame      # N righe: id, team_id, short_name, role, is_gk, number
+    poss_team: np.ndarray      # (T,) team in possession from tracking, -1 if unknown
+    poss_player: np.ndarray    # (T,) player_id in possession from tracking, -1 if unknown
+    players: pd.DataFrame      # N rows: id, team_id, short_name, role, is_gk, number
     phases: pd.DataFrame
     events: pd.DataFrame
     team_names: dict
@@ -61,7 +61,7 @@ class MatchData:
 def _match_dir(root: Path, match_id: int) -> Path:
     d = Path(root) / str(match_id)
     if not d.exists():
-        raise FileNotFoundError(f"cartella match non trovata: {d}")
+        raise FileNotFoundError(f"match folder not found: {d}")
     return d
 
 
@@ -79,7 +79,7 @@ def _players_table(meta: dict) -> pd.DataFrame:
     for p in meta["players"]:
         pt = (p.get("playing_time") or {}).get("total") or {}
         if pt.get("start_frame") is None:
-            continue  # mai entrato in campo
+            continue  # never entered the pitch
         role = (p.get("player_role") or {}).get("acronym", "")
         rows.append(
             dict(
@@ -95,7 +95,7 @@ def _players_table(meta: dict) -> pd.DataFrame:
 
 
 def load_match(root: str | Path, match_id: int, cache_dir: str | Path | None = None) -> MatchData:
-    """Carica un match. Con cache_dir il parsing del JSONL (~5 s) viene salvato in .npz."""
+    """Load a match. With cache_dir the JSONL parsing (~5 s) is saved to .npz."""
     d = _match_dir(Path(root), match_id)
     meta = json.loads((d / f"{match_id}_match.json").read_text(encoding="utf-8"))
     players = _players_table(meta)
@@ -151,7 +151,7 @@ def _parse_tracking(path: Path, pid_to_idx: dict, home_id: int, away_id: int):
         for line in f:
             r = _loads(line)
             if r.get("period") is None or not r.get("player_data"):
-                continue  # stoppage / intervallo: nessun giocatore tracciato
+                continue  # stoppage / half-time: no tracked players
             row = np.full((n, 2), np.nan, dtype=np.float32)
             for p in r["player_data"]:
                 i = pid_to_idx.get(p["player_id"])
@@ -181,11 +181,11 @@ def _parse_tracking(path: Path, pid_to_idx: dict, home_id: int, away_id: int):
 
 
 def phase_per_frame(md: MatchData) -> pd.DataFrame:
-    """Per ogni frame: squadra in possesso, lato d'attacco e tipi di fase (da phases_of_play).
+    """For every frame: team in possession, attacking side and phase types (from phases_of_play).
 
-    Gli intervalli delle fasi sono adiacenti (frame_end di una = frame_start della
-    successiva): si usa [start, end) come in enrich_layer3.py. I frame fuori da ogni fase
-    (stoppage, palla contesa) hanno att_team = -1 e sono esclusi dall'analisi.
+    Phase intervals are adjacent (frame_end of one = frame_start of the next): [start, end)
+    is used, as in enrich_layer3.py. Frames outside every phase (stoppage, contested
+    ball) have att_team = -1 and are excluded from the analysis.
     """
     ph = md.phases.sort_values("frame_start").reset_index(drop=True)
     T = md.n_frames

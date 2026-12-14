@@ -1,9 +1,9 @@
-"""Confronto finale fra quattro versioni di drsframe, stesso ambiente.
+"""Final comparison between four versions of drsframe, same environment.
 
-  v0.2          parametri letteratura, solo rasoterra
-  alto v1       parametri letteratura, min(rasoterra, alto con margine)
-  stimati       parametri stimati (accelerazione), solo rasoterra
-  stimati+gara  parametri stimati, min(rasoterra, gara)
+  v0.2           literature parameters, ground only
+  aerial v1      literature parameters, min(ground, aerial with margin)
+  estimated      estimated parameters (acceleration), ground only
+  estimated+race estimated parameters, min(ground, race)
 """
 import sys
 import numpy as np
@@ -11,7 +11,7 @@ import pandas as pd
 import statsmodels.formula.api as smf
 from sklearn.metrics import roc_auc_score
 
-RUNS = dict(zip(["v0.2", "alto v1", "stimati", "stimati+gara"], sys.argv[1:5]))
+RUNS = dict(zip(["v0.2", "aerial v1", "estimated", "estimated+race"], sys.argv[1:5]))
 pd.set_option("display.width", 220)
 
 
@@ -27,24 +27,24 @@ for lab, run in RUNS.items():
     ch = lambda e, o, col: float(c[(c.event_type == e) & (c.outcome == o)][col].iloc[0])
     lm = lambda t, col: int(lo[lo.test == t][col].iloc[0])
     rows.append({
-        "versione": lab,
-        "corsa→tiro OR R_pre": pick(r, "R_pre", "off_ball_run", "or_R_per_sd"),
+        "version": lab,
+        "run→shot OR R_pre": pick(r, "R_pre", "off_ball_run", "or_R_per_sd"),
         "p": pick(r, "R_pre", "off_ball_run", "p_R"),
-        "possesso→tiro OR R_pre": pick(r, "R_pre", "player_possession", "or_R_per_sd"),
-        "opzioni→tiro OR": ch("off_ball_run", "lead_to_shot", "or_opt"),
-        "portatore→perdita OR": ch("player_possession", "loss", "or_car"),
-        "LOMO corsa→tiro (logloss)": lm("off_ball_run:lead_to_shot + R_pre", "improves_logloss"),
-        "LOMO corsa→tiro (AUROC)": lm("off_ball_run:lead_to_shot + R_pre", "improves_auroc"),
-        "LOMO possesso→tiro": lm("player_possession:lead_to_shot + R_pre", "improves_auroc"),
-        "LOMO perdita": lm("player_possession:loss + R_car_pre", "improves_auroc"),
+        "possession→shot OR R_pre": pick(r, "R_pre", "player_possession", "or_R_per_sd"),
+        "options→shot OR": ch("off_ball_run", "lead_to_shot", "or_opt"),
+        "carrier→turnover OR": ch("player_possession", "loss", "or_car"),
+        "LOMO run→shot (logloss)": lm("off_ball_run:lead_to_shot + R_pre", "improves_logloss"),
+        "LOMO run→shot (AUROC)": lm("off_ball_run:lead_to_shot + R_pre", "improves_auroc"),
+        "LOMO possession→shot": lm("player_possession:lead_to_shot + R_pre", "improves_auroc"),
+        "LOMO turnover": lm("player_possession:loss + R_car_pre", "improves_auroc"),
         "split DRF": sh.loc["DRF", "median"], "split DRF_opt": sh.loc["DRF_opt", "median"],
         "split DRF_car": sh.loc["DRF_car", "median"],
-        "aperto→ricevuta AUROC": ro.loc["received", "auroc_open_max"],
-        "AIC corse R/analoghi": f"{an.loc['off_ball_run', 'aic_R']:.0f}/{an.loc['off_ball_run', 'aic_analoghi']:.0f}",
+        "open→received AUROC": ro.loc["received", "auroc_open_max"],
+        "AIC runs R/analogues": f"{an.loc['off_ball_run', 'aic_R']:.0f}/{an.loc['off_ball_run', 'aic_analogs']:.0f}",
     })
-print(pd.DataFrame(rows).set_index("versione").T.to_string(float_format=lambda x: f"{x:.3f}"))
+print(pd.DataFrame(rows).set_index("version").T.to_string(float_format=lambda x: f"{x:.3f}"))
 
-# test mirato: corse in profondita'
+# targeted test: deep runs
 A = {lab: pd.read_csv(f"{run}/attacks_ranked.csv", low_memory=False) for lab, run in RUNS.items()}
 ref = A["v0.2"][["match_id", "event_id", "event_type", "event_subtype", "targeted", "received", "lead_to_shot", "danger_z"]]
 for lab, a in A.items():
@@ -56,8 +56,8 @@ for c in ["targeted", "received", "lead_to_shot"]:
     runs[c] = runs[c].astype(str).str.lower().eq("true").astype(int)
 
 groups = [("behind", ["behind"]), ("cross_receiver", ["cross_receiver"]), ("run_ahead", ["run_ahead_of_the_ball"]),
-          ("profondita'", ["behind", "cross_receiver", "run_ahead_of_the_ball"]),
-          ("costruzione", ["coming_short", "dropping_off"]), ("tutte", None)]
+          ("deep", ["behind", "cross_receiver", "run_ahead_of_the_ball"]),
+          ("build-up", ["coming_short", "dropping_off"]), ("all", None)]
 
 
 def boot_ci(s, y, a, b, n=400, seed=0):
@@ -69,23 +69,23 @@ def boot_ci(s, y, a, b, n=400, seed=0):
     return np.percentile(out, [2.5, 97.5])
 
 
-print("\nLiberta' del runner (att_open_max) -> ricevuta / servita: AUROC e liberta' media")
+print("\nRunner freedom (att_open_max) -> received / served: AUROC and mean freedom")
 rows = []
 for name, sub in groups:
     s = runs if sub is None else runs[runs.event_subtype.isin(sub)]
     s = s.dropna(subset=[f"open_{l}" for l in RUNS])
     for y in ["targeted", "received"]:
-        row = dict(gruppo=name, esito=y, n=len(s))
+        row = dict(group=name, outcome=y, n=len(s))
         for l in RUNS:
             row[f"AUROC {l}"] = round(roc_auc_score(s[y], s[f"open_{l}"]), 3)
         for l in RUNS:
-            row[f"aperto {l}"] = round(s[f"open_{l}"].mean(), 2)
-        ci = boot_ci(s, y, "open_v0.2", "open_stimati+gara")
-        row["Δ gara−v0.2 [IC]"] = f"{row['AUROC stimati+gara'] - row['AUROC v0.2']:+.3f} [{ci[0]:+.3f},{ci[1]:+.3f}]"
+            row[f"open {l}"] = round(s[f"open_{l}"].mean(), 2)
+        ci = boot_ci(s, y, "open_v0.2", "open_estimated+race")
+        row["Δ race−v0.2 [CI]"] = f"{row['AUROC estimated+race'] - row['AUROC v0.2']:+.3f} [{ci[0]:+.3f},{ci[1]:+.3f}]"
         rows.append(row)
 print(pd.DataFrame(rows).to_string(index=False))
 
-print("\nRisposta prima della corsa -> tiro (OR per +1 sd, a parita' di pericolo)")
+print("\nResponse before the run -> shot (OR per +1 SD, at equal danger)")
 for name, sub in groups:
     s = runs if sub is None else runs[runs.event_subtype.isin(sub)]
     out = []

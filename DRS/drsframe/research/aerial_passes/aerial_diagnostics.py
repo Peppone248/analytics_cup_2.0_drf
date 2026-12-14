@@ -1,18 +1,18 @@
-"""Diagnostica dei passaggi alti sui 20 match (dati SkillCorner open data).
+"""Diagnostics of aerial passes on the 20 matches (SkillCorner open data).
 
-Per ogni passaggio (player_possession con end_type == "pass"), riusciti E falliti:
+For every pass (player_possession with end_type == "pass"), successful AND failed:
 
-1. finestra di volo: dal frame del calcio (frame_end del possesso) all'inizio del possesso
-   successivo, al massimo 6 s;
-2. la z come direzione, non come traiettoria: stato per frame sale / scende / a terra dal
-   segno della variazione di z lisciata;
-3. classificazione alto / rasoterra: alto se nei frame RILEVATI la palla supera 2 m. Se il
-   picco cade in un buco (sale prima, scende dopo) il picco vale almeno il massimo dei bordi:
-   si usa quel limite inferiore, non si inventa la curva. Meno di 3 frame rilevati = incerto;
-4. atterraggio: primo frame dopo il picco che scende con z < 1.5 m;
-5. chi tocca per primo: squadra del possesso successivo.
+1. flight window: from the kick frame (frame_end of the possession) to the start of the next
+   possession, at most 6 s;
+2. z as a direction, not as a trajectory: per-frame state rising / falling / on the ground from the
+   sign of the change of smoothed z;
+3. aerial / ground classification: aerial if the ball exceeds 2 m in the DETECTED frames. If the
+   peak falls in a gap (rises before, falls after) the peak is worth at least the maximum of the edges:
+   that lower bound is used, the curve is not invented. Fewer than 3 detected frames = uncertain;
+4. landing: first frame after the peak that falls below z < 1.5 m;
+5. first to touch: team of the next possession.
 
-Uscita: aerial_passes.csv (un passaggio per riga) e un riepilogo a schermo.
+Output: aerial_passes.csv (one pass per row) and a summary on screen.
 """
 from __future__ import annotations
 
@@ -31,11 +31,11 @@ except ImportError:  # pragma: no cover
     _loads = json.loads
 
 FPS = 10
-Z_AIR = 2.0        # m: soglia "alto", validata contro high_pass
-Z_LAND = 1.5       # m: sotto questa quota la palla e' giocabile (atterraggio)
+Z_AIR = 2.0        # m: "aerial" threshold, validated against high_pass
+Z_LAND = 1.5       # m: below this height the ball is playable (landing)
 MAX_FLIGHT = 60    # frame: 6 s
-MIN_DET = 3        # frame rilevati minimi nel volo
-DZ_EPS = 0.25      # m/s: sotto questa velocita' verticale la palla non "sale" ne' "scende"
+MIN_DET = 3        # minimum detected frames in the flight
+DZ_EPS = 0.25      # m/s: below this vertical speed the ball neither "rises" nor "falls"
 
 
 def read_ball(path: Path) -> pd.DataFrame:
@@ -52,7 +52,7 @@ def read_ball(path: Path) -> pd.DataFrame:
 
 
 def direction(z: np.ndarray) -> np.ndarray:
-    """+1 sale, -1 scende, 0 fermo: segno della derivata su z lisciata (mediana a 3)."""
+    """+1 rising, -1 falling, 0 still: sign of the derivative of smoothed z (median of 3)."""
     zs = pd.Series(z).rolling(3, center=True, min_periods=1).median().to_numpy()
     dz = np.gradient(zs) * FPS
     return np.where(dz > DZ_EPS, 1, np.where(dz < -DZ_EPS, -1, 0))
@@ -63,7 +63,7 @@ def classify(seg: pd.DataFrame) -> dict:
     n_det = int(det.sum())
     out = dict(n_frames=len(z), n_det=n_det, det_share=n_det / max(len(z), 1),
                zmax_all=float(z.max()), zmax_det=float(z[det].max()) if n_det else np.nan)
-    # picco in un buco: ultimo rilevato prima che sale, primo rilevato dopo che scende
+    # peak inside a gap: last detected before it rises, first detected after it falls
     peak_lb = out["zmax_det"]
     gap_peak = False
     if n_det >= 2 and not det.all():
@@ -78,8 +78,8 @@ def classify(seg: pd.DataFrame) -> dict:
     out["gap_peak"] = gap_peak
     out["uncertain"] = n_det < MIN_DET
     out["aerial"] = bool(peak_lb > Z_AIR) if n_det else False
-    out["aerial_all_frames"] = bool(out["zmax_all"] > Z_AIR)  # usando anche l'estrapolato
-    # atterraggio: dopo il picco, primo frame che scende sotto Z_LAND
+    out["aerial_all_frames"] = bool(out["zmax_all"] > Z_AIR)  # also using the extrapolated frames
+    # landing: after the peak, first frame that falls below Z_LAND
     ip = int(np.argmax(np.where(det, z, -np.inf))) if n_det else int(np.argmax(z))
     d = direction(z)
     land = next((i for i in range(ip, len(z)) if z[i] < Z_LAND and d[i] <= 0), len(z) - 1)
@@ -122,7 +122,7 @@ def process_match(mdir: str) -> pd.DataFrame:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True, help="cartella data/matches dell'opendata")
+    ap.add_argument("--data", required=True, help="data/matches folder of the open data")
     ap.add_argument("--out", default="aerial_passes.csv")
     ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args()
@@ -135,35 +135,35 @@ def main():
 
 def summarize(df: pd.DataFrame) -> None:
     pd.set_option("display.width", 160)
-    print(f"passaggi: {len(df)}  match: {df.match_id.nunique()}")
-    print(f"alti: {df.aerial.sum()} ({df.aerial.mean():.1%})   incerti (<{MIN_DET} frame rilevati): {df.uncertain.sum()}")
-    print(f"picco recuperato in un buco: {df.gap_peak.sum()}  | voli con frame estrapolati: {(df.det_share < 1).sum()}")
+    print(f"passes: {len(df)}  matches: {df.match_id.nunique()}")
+    print(f"aerial: {df.aerial.sum()} ({df.aerial.mean():.1%})   uncertain (<{MIN_DET} detected frames): {df.uncertain.sum()}")
+    print(f"peak recovered inside a gap: {df.gap_peak.sum()}  | flights with extrapolated frames: {(df.det_share < 1).sum()}")
     lab = df[df.high_pass.notna()].copy()
     h = lab.high_pass.astype(str).str.lower().eq("true")
     for col in ["aerial", "aerial_all_frames"]:
         p = lab[col]
-        print(f"[{col}] vs high_pass (n={len(lab)}): trovati {p[h].mean():.1%} degli alti, falsi allarmi {p[~h].mean():.2%}")
+        print(f"[{col}] vs high_pass (n={len(lab)}): found {p[h].mean():.1%} of the aerial passes, false alarms {p[~h].mean():.2%}")
     for t in (1.5, 2.0, 2.5):
         p = lab.peak_lb > t
-        print(f"   soglia {t} m: trovati {p[h].mean():.1%}, falsi allarmi {p[~h].mean():.2%}")
-    print("\nhigh_pass e' compilato per esito del passaggio:")
+        print(f"   threshold {t} m: found {p[h].mean():.1%}, false alarms {p[~h].mean():.2%}")
+    print("\nhigh_pass is filled in by pass outcome:")
     print(pd.crosstab(df.pass_outcome.fillna("nan"), df.high_pass.astype(str), margins=True))
-    print("\nalti per esito:")
-    g = df.groupby(df.pass_outcome.fillna("nan")).agg(n=("aerial", "size"), alti=("aerial", "sum"))
-    g["quota_alti"] = (g.alti / g.n).round(3); print(g)
-    print("\nchi tocca per primo (difesa) per tipo:")
+    print("\naerial by outcome:")
+    g = df.groupby(df.pass_outcome.fillna("nan")).agg(n=("aerial", "size"), aerial=("aerial", "sum"))
+    g["aerial_share"] = (g.aerial / g.n).round(3); print(g)
+    print("\nfirst to touch (defence) by type:")
     print(df.groupby("aerial").def_first.mean().round(3))
     air = df[df.aerial & ~df.uncertain & (df.dist_land > 5) & (df.t_land > 0.2)]
     b = np.polyfit(air.dist_land, air.t_land, 1)
     res = air.t_land - np.polyval(b, air.dist_land)
-    print(f"\ntempo di volo alti (n={len(air)}): t = {b[1]:.2f} s + {b[0]:.3f} s/m * d   residuo sd {res.std():.2f} s")
+    print(f"\naerial flight time (n={len(air)}): t = {b[1]:.2f} s + {b[0]:.3f} s/m * d   residual sd {res.std():.2f} s")
     for lo, hi in [(5, 15), (15, 25), (25, 35), (35, 50), (50, 80)]:
         s = air[(air.dist_land >= lo) & (air.dist_land < hi)]
         if len(s):
-            print(f"   {lo:2d}-{hi:2d} m: n={len(s):4d}  t mediano {s.t_land.median():.2f} s  velocita' media {(s.dist_land / s.t_land).median():.1f} m/s")
+            print(f"   {lo:2d}-{hi:2d} m: n={len(s):4d}  median t {s.t_land.median():.2f} s  mean speed {(s.dist_land / s.t_land).median():.1f} m/s")
     gr = df[~df.aerial & ~df.uncertain & (df.dist_land > 5) & (df.t_land > 0.2)]
-    print(f"rasoterra (n={len(gr)}): velocita' media mediana {(gr.dist_land / gr.t_land).median():.1f} m/s")
-    print("\nper partita: quota alti", df.groupby("match_id").aerial.mean().describe().round(3).to_dict())
+    print(f"ground (n={len(gr)}): median mean speed {(gr.dist_land / gr.t_land).median():.1f} m/s")
+    print("\nper match: aerial share", df.groupby("match_id").aerial.mean().describe().round(3).to_dict())
 
 
 if __name__ == "__main__":

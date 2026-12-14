@@ -1,17 +1,17 @@
-"""Video 2D di una finestra di gioco con la lettura del modello sovrapposta.
+"""2D video of a window of play with the model's reading overlaid.
 
-Il campo e' disegnato nel sistema della squadra in possesso: l'attacco va sempre verso
-destra, la porta difesa e' a destra. Elementi:
+The pitch is drawn in the frame of the team in possession: the attack always goes to the
+right, the defended goal is on the right. Elements:
 
-- pallini rossi = attaccanti, blu = difensori (portieri con bordo bianco), bianco = palla;
-- **alone giallo-rosso** attorno a un attaccante: esposizione x_j (minaccia che aggiunge
-  x quanto e' scoperto). Raggio e colore crescono con x_j;
-- **linea difensore -> uomo marcato**: verde se il difensore e' vicino al punto di
-  marcatura ideale (lato porta), gialla, rossa se lontano; tratteggiata se non e' lato porta;
-- **linea tratteggiata gialla** dalla palla all'opzione piu' esposta;
-- anello attorno al portatore con la pressione (Pressing Intensity);
-- sotto: X(t) (esposizione reale), Xhat(t) (attesa per quell'attacco), area verde
-  quando la difesa fa meglio dell'atteso, rossa quando fa peggio.
+- red dots = attackers, blue = defenders (goalkeepers with a white edge), white = ball;
+- **yellow-red halo** around an attacker: exposure x_j (the threat they add times how
+  open they are). Radius and colour grow with x_j;
+- **defender -> marked player line**: green if the defender is close to the ideal marking
+  point (goal side), yellow, red if far; dashed if not goal-side;
+- **dashed yellow line** from the ball to the most exposed option;
+- ring around the carrier showing the pressure (Pressing Intensity);
+- below: X(t) (actual exposure), Xhat(t) (expectation for that attack), green area
+  when the defence does better than expected, red when it does worse.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ TXT = "#e8eee9"
 def draw_pitch(ax, L=105.0, W=68.0):
     lw, c = 1.2, LINE
     ax.add_patch(Rectangle((-L / 2 - 3, -W / 2 - 2), L + 6, W + 4, color=PITCH, zorder=0))
-    for k in range(10):  # strisce del prato
+    for k in range(10):  # pitch stripes
         if k % 2 == 0:
             ax.add_patch(Rectangle((-L / 2 + k * L / 10, -W / 2), L / 10, W, color="#21432f", zorder=0))
     ax.add_patch(Rectangle((-L / 2, -W / 2), L, W, fill=False, ec=c, lw=lw))
@@ -72,10 +72,10 @@ def _mark_color(d_ideal):
 def render_window(st, extra, fm: pd.DataFrame, players: pd.DataFrame, t0: int, t1: int,
                   out_path: str | Path, title: str = "", subtitle: str = "",
                   cfg: Config | None = None, highlight: dict | None = None) -> Path:
-    """Renderizza i frame [t0, t1] (indici nello FrameState) in MP4 (GIF se manca ffmpeg).
+    """Render frames [t0, t1] (indices in the FrameState) to MP4 (GIF if ffmpeg is missing).
 
-    fm: righe di `frames` dello stesso match (con X, Xhat, R) allineate a st.frame.
-    highlight: {"player_id": runner/portatore dell'evento, "label": testo}
+    fm: rows of `frames` of the same match (with X, Xhat, R) aligned to st.frame.
+    highlight: {"player_id": runner/carrier of the event, "label": text}
     """
     cfg = cfg or Config()
     out_path = Path(out_path)
@@ -87,11 +87,11 @@ def render_window(st, extra, fm: pd.DataFrame, players: pd.DataFrame, t0: int, t
     name = pl["short_name"].to_dict()
 
     idx = np.arange(t0, t1 + 1)
-    # finestra curva: contesto di +-8 s attorno alla clip
+    # curve window: +-8 s of context around the clip
     c0 = max(0, t0 - int(8 * cfg.fps))
     c1 = min(st.n - 1, t1 + int(8 * cfg.fps))
     tt = (st.frame[c0:c1 + 1] - st.frame[t0]) / cfg.fps
-    # niente linee attraverso gli stoppage: interrompo la curva dove mancano frame
+    # no lines across stoppages: break the curve where frames are missing
     gap = np.r_[False, np.diff(st.frame[c0:c1 + 1]) > int(cfg.fps)]
     Xs, Xh = Xs.astype(float).copy(), Xh.astype(float).copy()
     Xs[c0:c1 + 1][gap] = np.nan
@@ -108,9 +108,9 @@ def render_window(st, extra, fm: pd.DataFrame, players: pd.DataFrame, t0: int, t
     fig.text(0.02, 0.965, title, color=TXT, fontsize=15, weight="bold", va="top")
     fig.text(0.02, 0.935, subtitle, color="#9fb3a8", fontsize=10.5, va="top")
 
-    # curve
-    cur.plot(tt, Xs[c0:c1 + 1], c="#ff6b6b", lw=2, label="X(t) esposizione reale")
-    cur.plot(tt, Xh[c0:c1 + 1], c="#cfd8d3", lw=1.5, ls="--", label="X̂(t) attesa per questo attacco")
+    # curves
+    cur.plot(tt, Xs[c0:c1 + 1], c="#ff6b6b", lw=2, label="X(t) actual exposure")
+    cur.plot(tt, Xh[c0:c1 + 1], c="#cfd8d3", lw=1.5, ls="--", label="X̂(t) expected for this attack")
     cur.fill_between(tt, Xs[c0:c1 + 1], Xh[c0:c1 + 1], where=Xh[c0:c1 + 1] >= Xs[c0:c1 + 1],
                      color="#38b000", alpha=0.25, interpolate=True)
     cur.fill_between(tt, Xs[c0:c1 + 1], Xh[c0:c1 + 1], where=Xh[c0:c1 + 1] < Xs[c0:c1 + 1],
@@ -122,8 +122,8 @@ def render_window(st, extra, fm: pd.DataFrame, players: pd.DataFrame, t0: int, t
     cur.tick_params(colors=TXT, labelsize=9)
     for s in cur.spines.values():
         s.set_color("#44584c")
-    cur.set_xlabel("secondi dall'inizio della clip", color=TXT, fontsize=9)
-    cur.set_ylabel("EPV scoperto", color=TXT, fontsize=9)
+    cur.set_xlabel("seconds from the start of the clip", color=TXT, fontsize=9)
+    cur.set_ylabel("uncovered EPV", color=TXT, fontsize=9)
     leg = cur.legend(loc="upper left", fontsize=8.5, frameon=False)
     for t in leg.get_texts():
         t.set_color(TXT)
@@ -208,28 +208,28 @@ def render_window(st, extra, fm: pd.DataFrame, players: pd.DataFrame, t0: int, t
         for q in range(li, 22):
             labels[q].set_text("")
         cursor.set_xdata([(st.frame[t] - st.frame[t0]) / cfg.fps] * 2)
-        # pannello laterale
+        # side panel
         mm, ss = divmod(int(st.frame[t] / cfg.fps), 60)
         top = np.argsort(-xo)[:3]
         lines = [
-            f"{mm:02d}:{ss:02d}  periodo {st.period[t]}",
-            f"fase att.: {st.ip_phase[t]}",
-            f"fase dif.: {st.oop_phase[t]}",
+            f"{mm:02d}:{ss:02d}  period {st.period[t]}",
+            f"att. phase: {st.ip_phase[t]}",
+            f"def. phase: {st.oop_phase[t]}",
             "",
-            f"X    reale   {Xs[t]:.4f}",
-            f"X̂    attesa  {Xh[t]:.4f}",
-            f"R = X̂ - X    {Rs[t]:+.4f}",
-            "  (>0 difesa meglio",
-            "   dell'atteso)",
+            f"X    actual   {Xs[t]:.4f}",
+            f"X̂    expected {Xh[t]:.4f}",
+            f"R = X̂ - X     {Rs[t]:+.4f}",
+            "  (>0 defence better",
+            "   than expected)",
             "",
-            "opzioni piu' esposte",
+            "most exposed options",
         ]
         for j in top:
             if xo[j] > 1e-4 and aok[j]:
                 pid = int(st.Aid[t, j])
                 lines.append(f" #{num.get(pid, '?')!s:>2} {str(name.get(pid, ''))[:13]:13s} {xo[j]:.4f}")
         if c >= 0:
-            lines += ["", f"pressione portatore {st.press_carrier[t]:.2f}"]
+            lines += ["", f"carrier pressure {st.press_carrier[t]:.2f}"]
         if highlight and highlight.get("label"):
             lines += [""] + highlight["label"].split("\n")
         side_txt.set_text("\n".join(lines))
@@ -249,23 +249,23 @@ def render_window(st, extra, fm: pd.DataFrame, players: pd.DataFrame, t0: int, t
 
 
 def legend_card(out_path: str | Path, cfg: Config | None = None) -> Path:
-    """Fotogramma statico con la legenda, utile come primo frame del video."""
+    """Static frame with the legend, useful as the first frame of the video."""
     cfg = cfg or Config()
     fig = plt.figure(figsize=(12.8, 9.0), facecolor=BG, dpi=cfg.video_dpi)
-    fig.text(0.06, 0.88, "DRS-F · Defensive Response, frame by frame", color=TXT, fontsize=24, weight="bold")
+    fig.text(0.06, 0.88, "drsframe · Defensive Response, frame by frame", color=TXT, fontsize=24, weight="bold")
     items = [
-        ("●", ATT, "attaccanti (la squadra in possesso attacca sempre verso destra)"),
-        ("●", DEF, "difensori — bordo bianco = portiere"),
-        ("◉", "#ff8c42", "alone: esposizione x_j = minaccia aggiunta × quanto è scoperto"),
-        ("—", "#38b000", "marcatura vicina al punto ideale lato porta (≤ 2.5 m)"),
-        ("—", "#ffd60a", "marcatura a 2.5–5 m dal punto ideale"),
-        ("—", "#ff006e", "marcatura a > 5 m dal punto ideale"),
-        ("- -", "#cfd8d3", "tratteggio: il difensore NON è lato porta"),
-        ("- -", "#ffd60a", "linea di passaggio verso l'opzione più esposta"),
-        ("○", "#ffd60a", "portatore, con pressione (Pressing Intensity)"),
-        ("~", "#ff6b6b", "X(t) esposizione reale  ·  X̂(t) attesa per quell'attacco"),
-        ("■", "#38b000", "R = X̂ − X > 0 : difesa meglio dell'atteso"),
-        ("■", "#ff006e", "R < 0 : difesa peggio dell'atteso"),
+        ("●", ATT, "attackers (the team in possession always attacks to the right)"),
+        ("●", DEF, "defenders (white edge = goalkeeper)"),
+        ("◉", "#ff8c42", "halo: exposure x_j = threat added × how open they are"),
+        ("—", "#38b000", "marking close to the ideal goal-side point (≤ 2.5 m)"),
+        ("—", "#ffd60a", "marking 2.5–5 m from the ideal point"),
+        ("—", "#ff006e", "marking > 5 m from the ideal point"),
+        ("- -", "#cfd8d3", "dashed: the defender is NOT goal-side"),
+        ("- -", "#ffd60a", "passing line to the most exposed option"),
+        ("○", "#ffd60a", "carrier, with pressure (Pressing Intensity)"),
+        ("~", "#ff6b6b", "X(t) actual exposure  ·  X̂(t) expected for that attack"),
+        ("■", "#38b000", "R = X̂ − X > 0 : defence better than expected"),
+        ("■", "#ff006e", "R < 0 : defence worse than expected"),
     ]
     for i, (sym, col, txt) in enumerate(items):
         y = 0.76 - i * 0.055

@@ -1,17 +1,17 @@
-"""Esposizione attesa dal solo contesto d'attacco, out-of-fold (GroupKFold su match_id).
+"""Expected exposure from the attack context alone, out-of-fold (GroupKFold by match_id).
 
-Idea ("ghosting" statistico, cfr. Le et al. 2017; Teranishi et al. 2025): data la
-configurazione dell'attacco in un frame (palla, posizioni e velocita' degli attaccanti,
-fase di possesso) quanta esposizione concede in media una difesa del campionato?
-Le feature NON contengono posizioni dei difensori, quindi
+Idea (statistical "ghosting", cf. Le et al. 2017; Teranishi et al. 2025): given the
+attacking configuration in a frame (ball, attacker positions and velocities,
+possession phase), how much exposure does an average league defence concede?
+The features do NOT contain defender positions, so
 
     R(t) = Xhat(t) - X(t)
 
-e' la parte di esposizione spiegata dalla difesa: positivo = la difesa concede meno
-del difensore medio nella stessa situazione d'attacco.
+is the part of the exposure explained by the defence: positive = the defence concedes
+less than the average defence in the same attacking situation.
 
-Il modello e' allenato su un frame ogni `train_stride` (riduce l'autocorrelazione) e
-predice tutti i frame del fold escluso: nessun match contribuisce alla propria attesa.
+The model is trained on one frame every `train_stride` (reduces autocorrelation) and
+predicts every frame of the held-out fold: no match contributes to its own expectation.
 """
 from __future__ import annotations
 
@@ -27,9 +27,9 @@ PHASES = ["build_up", "create", "finish", "direct", "quick_break", "transition",
 
 
 def context_matrix(frames: pd.DataFrame, use_phase: bool = False) -> pd.DataFrame:
-    """Feature di contesto: solo palla e attaccanti. La fase SkillCorner e' esclusa di
-    default perche' etichettata a posteriori (una fase diventa "finish" anche perche' la
-    difesa ha lasciato arrivare l'attacco in zona di tiro)."""
+    """Context features: ball and attackers only. The SkillCorner phase is excluded by
+    default because it is labelled after the fact (a phase becomes "finish" partly because
+    the defence let the attack reach the shooting zone)."""
     cols = [c for c in frames.columns if c.startswith("c_") and c != "c_ip_phase"]
     X = frames[cols].astype(float).copy()
     if use_phase:
@@ -70,12 +70,12 @@ CHANNELS = {"opt": "X_opt", "car": "X_car"}
 
 
 def add_expected(frames: pd.DataFrame, cfg: Config | None = None, verbose: bool = True) -> pd.DataFrame:
-    """Aggiunge Xhat/R totali e per canale. Ritorna il report dei fold del modello totale.
+    """Add total and per-channel Xhat/R. Return the fold report of the total model.
 
-    Canali della risposta (ortogonali per costruzione dei dati, corr ~0.01):
-      R_opt = Xhat_opt - X_opt   copertura delle opzioni di passaggio
-      R_car = Xhat_car - X_car   pressione sul portatore
-    Ogni canale ha la sua attesa, stimata out-of-fold dallo stesso contesto d'attacco.
+    Response channels (orthogonal by construction of the data, corr ~0.01):
+      R_opt = Xhat_opt - X_opt   coverage of the passing options
+      R_car = Xhat_car - X_car   pressure on the carrier
+    Each channel has its own expectation, estimated out-of-fold from the same attack context.
     """
     cfg = cfg or Config()
     frames["Xhat"], rep = fit_expected(frames, cfg, verbose=verbose)

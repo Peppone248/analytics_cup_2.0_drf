@@ -1,23 +1,23 @@
-"""Migliore risposta osservata: come hanno difeso altre squadre lo stesso attacco.
+"""Best observed response: how other teams defended the same attack.
 
-Per ogni attacco subito si cercano nel campionato gli attacchi *analoghi*:
-- stesso tipo di evento e, per le corse, stesso subtype;
-- configurazione d'attacco simile all'inizio dell'evento: le stesse feature solo d'attacco
-  usate per X̂ (palla, posizioni e velocita' degli attaccanti), piu' la posizione di
-  partenza del giocatore protagonista dell'evento;
-- stesso carico atteso: X̂ dell'analogo entro un fattore `xhat_ratio` da quello dell'evento
-  (il modello li considera ugualmente minacciosi);
-- partita diversa e squadra che difende diversa (nessun confronto con se stessi).
+For every attack suffered, the league is searched for *analogue* attacks:
+- same event type and, for runs, same subtype;
+- similar attacking configuration at the start of the event: the same attack-only features
+  used for X̂ (ball, attacker positions and velocities), plus the starting position of
+  the player at the centre of the event;
+- same expected load: the analogue's X̂ within a factor `xhat_ratio` of the event's
+  (the model considers them equally threatening);
+- different match and different defending team (no comparison with themselves).
 
-Fra gli analoghi la "migliore risposta" e' quella con R piu' alta sulla finestra
-dell'evento, cioe' l'esposizione concessa piu' bassa rispetto all'atteso. Si sceglie per R,
-mai per esito: scegliere l'analogo che non ha preso tiro sarebbe cherry-picking.
+Among the analogues the "best response" is the one with the highest R over the event
+window, i.e. the lowest exposure conceded relative to expectation. The choice is made on R,
+never on outcome: picking the analogue that did not concede a shot would be cherry-picking.
 
-Con meno di `min_support` analoghi la risposta e' "nessun riferimento": il sistema non
-inventa un confronto che i dati non reggono.
+With fewer than `min_support` analogues the answer is "no reference": the system does not
+invent a comparison the data cannot support.
 
-Non e' una stima causale. E' un confronto fra situazioni osservate simili, come lo fa uno
-staff che rivede i video: "chi ha difeso meglio questa stessa situazione, e come".
+This is not a causal estimate. It is a comparison between similar observed situations, the
+way a staff reviewing video does it: "who defended this same situation better, and how".
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ ANALOG_COLS = ["analog_n", "analog_best_event_id", "analog_best_match_id", "anal
 
 
 def context_at_start(attacks: pd.DataFrame, frames: pd.DataFrame) -> pd.DataFrame:
-    """Contesto d'attacco al frame di inizio di ogni evento (ultimo frame valido <= inizio)."""
+    """Attack context at the start frame of every event (last valid frame <= start)."""
     ctx_cols = [c for c in frames.columns if c.startswith("c_")] + ["Xhat"]
     f = frames[["match_id", "frame"] + ctx_cols].sort_values("frame")
     a = attacks[["match_id", "event_id", "frame_start"]].sort_values("frame_start")
@@ -46,10 +46,10 @@ def context_at_start(attacks: pd.DataFrame, frames: pd.DataFrame) -> pd.DataFram
 
 def find_analogs(attacks: pd.DataFrame, frames: pd.DataFrame, k: int = 60, xhat_ratio: float = 1.5,
                  min_support: int = 5, max_dist_q: float = 0.5) -> pd.DataFrame:
-    """Aggiunge ad `attacks` le colonne ANALOG_COLS.
+    """Add the ANALOG_COLS columns to `attacks`.
 
-    max_dist_q: un vicino conta come analogo se la sua distanza standardizzata e' sotto il
-    quantile `max_dist_q` delle distanze dal 10° vicino ammissibile su tutto il tipo di evento.
+    max_dist_q: a neighbour counts as an analogue if its standardised distance is below the
+    `max_dist_q` quantile of the distances to the 10th eligible neighbour over the whole event type.
     """
     a = attacks.reset_index(drop=True).copy()
     ctx = context_at_start(a, frames)
@@ -75,7 +75,7 @@ def find_analogs(attacks: pd.DataFrame, frames: pd.DataFrame, k: int = 60, xhat_
             lx = np.log(g["Xhat"].to_numpy() + 1e-5)
             ok = ((mid[nn] != mid[:, None]) & (dteam[nn] != dteam[:, None])
                   & (np.abs(lx[nn] - lx[:, None]) <= np.log(xhat_ratio)))
-            # soglia di distanza: quantile delle distanze dal 10° vicino ammissibile
+            # distance threshold: quantile of the distances to the 10th eligible neighbour
             d10 = np.array([row[o][min(9, o.sum() - 1)] if o.any() else np.nan for row, o in zip(dist, ok)])
             thr = np.nanquantile(d10, max_dist_q)
             ok &= dist <= thr
@@ -96,8 +96,8 @@ def find_analogs(attacks: pd.DataFrame, frames: pd.DataFrame, k: int = 60, xhat_
                 analog_best_frame_end=a.at[best, "frame_end"], analog_best_R=R[best], analog_best_X=X[best],
                 analog_median_R=np.nanmedian(R[nb]), analog_median_X=np.nanmedian(X[nb]),
                 analog_shot_rate=np.nanmean(shot[nb]),
-                regret=X[gi] - X[best],                       # esposizione concessa in piu' del migliore
-                R_vs_analogs=np.nanmedian(X[nb]) - X[gi],     # >0 meglio dell'analogo tipico
+                regret=X[gi] - X[best],                       # extra exposure conceded compared with the best
+                R_vs_analogs=np.nanmedian(X[nb]) - X[gi],     # >0 better than the typical analogue
             )
         rows[gi] = r
     out = pd.DataFrame.from_dict(rows, orient="index").reindex(a.index)

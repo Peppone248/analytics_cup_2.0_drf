@@ -1,6 +1,6 @@
 # DRF: how much space does a defence leave?
 
-Giuseppe Piccininni · Analytics Cup 2.0, Defensive Positioning · Video: <YouTube link>
+Giuseppe Piccininni · Analytics Cup 2.0, Defensive Positioning · Video: [<YouTube link>](https://youtu.be/yvOmWRoNxIg)
 
 ## What I built
 
@@ -8,13 +8,13 @@ drsframe or DRF reads SkillCorner tracking data at 10 Hz and answers one questio
 
 ![Figure 1: same attack, two defences](https://raw.githubusercontent.com/Peppone248/analytics_cup_2.0_drs/main/docs/figures/fig1_two_responses.png)
 
-*Figure 1. A ball carry near the box. Left: Auckland FC (v Melbourne Victory, minute 19) leave over four times the normal space and concede a shot. Right: CC Mariners, the best observed response to a similar attack, leave 1.2 times and concede none. Red arrow: open passing lane. Black tick: normal space.*
+*Figure 1. A run ahead of the ball. Left: Melbourne City (minute 1, 0-0) leave 3.6 times the space of an average defence and concede a shot. Right: Auckland FC (minute 76, 1-0 up), the best response among 36 similar runs, leave 0.2 times and concede none. Red arrow: open lane. Tick: an average defence.*
 
 The index is called DRF, which stands for Defensive Response Framework, with two channels: open passing lanes (DRF_opt) and space around the carrier (DRF_car).
 
 ## Why
 
-Shots conceded depend on what the attacker does next, so a defence can leave a man free and get away with it. They also track how strong the opponent is: across 39 team-matches, shots conceded rise with the opponent's attacking danger measured in its other matches (Spearman ρ = +0.37, p = 0.02), DRF does not (+0.07). And they are the least stable team number I measured (split-half r over 12 teams: 0.36, against 0.73 for passing-lane coverage and 0.61 for DRF).
+Shots conceded depend on what the attacker does next, so a defence can leave a man free and get away with it. They also track how strong the opponent is: across 39 team-matches, shots conceded rise with the opponent's attacking danger measured in its other matches (Spearman ρ = +0.37, p = 0.02), DRF does not (+0.08). And they are the least stable team number I measured (split-half r over 12 teams: 0.36, against 0.73 for passing-lane coverage and 0.61 for DRF).
 
 ## How
 
@@ -32,7 +32,7 @@ The tests use R from the two seconds before an attack starts, so shots cannot le
 
 *Figure 2. Odds ratio per SD of better-than-expected response, at equal danger (and run subtype). Placebo: same attack, team and match, with the defenders' positions from 90 s or 300 s earlier. Turnover: the attackers lose the ball.*
 
-The geometry alone works: a target's coverage before the kick predicts who touches the ball first (AUROC 0.87, 14,925 passes). Leaving each match out in turn, R improves run → shot log-loss in 14 of 20. One frame adds nothing: attack context already predicts a shot within 5 s (AUROC 0.93), and the defence adds ΔAUROC +0.0005 (95% CI −0.0007 to +0.0017).
+The geometry alone works. A target's coverage before the kick predicts who touches the ball first (AUROC 0.87, 14,925 passes). Leaving each match out in turn, R improves run → shot log-loss in 14 of 20. One frame adds nothing. Attack context already predicts a shot within 5 s (AUROC 0.93), and the defence adds ΔAUROC +0.0005 (95% CI −0.0007 to +0.0017).
 
 ## What it means
 
@@ -49,7 +49,7 @@ Pressure on the carrier wins the ball back (+24% odds of a turnover per SD); lan
 
 ## Open source and reuse
 
-MIT licence, `pip install -e .`. The core (X, X̂, R, DRF) works on a plain `MatchData` object; only `io.py`, `value.py` (EPV surface) and `events.py` are SkillCorner-specific, and I have not tried another provider. I used only SkillCorner open data and no proprietary software.
+MIT licence, `pip install -e .`. Geometry, X, X̂ and R need only positions (`MatchData`) and a pitch-value surface. The surface, the attacks and their danger come from SkillCorner's EPV and events (`io.py`, `build.py`, `value.py`, `events.py`), and the tests use its event labels. I have not tried another provider. I used only SkillCorner open data and no proprietary software.
 
 ## Reproduce
 
@@ -66,7 +66,7 @@ python DRS/drsframe/scripts/reproduce.py --data ../opendata/data/matches --place
 drsframe video --data ../opendata/data/matches --cache cache --out out/run --top 10
 ```
 
-Results are in `out/run/`. Figure 1 is the last card of `top05_2017461.mp4`.
+Results and both figures are in `out/run/`.
 
 ## References
 

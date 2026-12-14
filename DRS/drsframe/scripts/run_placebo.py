@@ -1,4 +1,4 @@
-"""Placebo: difensori di `shift` secondi prima. Uso: python scripts/run_placebo.py DATA CACHE OUT [shift ...]"""
+"""Placebo: defenders from `shift` seconds earlier. Usage: python scripts/run_placebo.py DATA CACHE OUT [shift ...]"""
 import pickle, sys
 from pathlib import Path
 import pandas as pd

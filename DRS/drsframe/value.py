@@ -1,16 +1,16 @@
-"""Valore della posizione V(x, y): quanto vale avere la palla in quel punto.
+"""Position value V(x, y): how much it is worth to have the ball at that point.
 
-Fittato in modo non parametrico sull'EPV che SkillCorner fornisce all'inizio di ogni
-player_possession (`possession_epv_for_start`, probabilita' di segnare nel possesso),
-nella posizione d'inizio del possesso (coordinate evento, gia' orientate verso +x).
+Fitted non-parametrically on the EPV that SkillCorner provides at the start of every
+player_possession (`possession_epv_for_start`, probability of scoring in the possession),
+at the position where the possession starts (event coordinates, already oriented towards +x).
 
-Stimatore: Nadaraya-Watson con kernel gaussiano, dati specchiati su |y| (simmetria del
-campo), valutato su una griglia di 1 m e interpolato bilinearmente. E' l'analogo di
-una griglia xT (Singh 2018) ma liscio e senza bin arbitrari.
+Estimator: Nadaraya-Watson with a Gaussian kernel, data mirrored on |y| (pitch
+symmetry), evaluated on a 1 m grid and bilinearly interpolated. It is the analogue of
+an xT grid (Singh 2018) but smooth and without arbitrary bins.
 
-Il valore non usa le posizioni dei difensori: misura il potenziale della zona, mentre la
-difesa entra solo attraverso la copertura (geometry.py). Questa separazione e' cio' che
-rende il residuo del modello expected interpretabile come risposta difensiva.
+The value does not use defender positions: it measures the potential of the zone, while
+the defence enters only through coverage (geometry.py). This separation is what makes
+the residual of the expected model interpretable as a defensive response.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from scipy.interpolate import RegularGridInterpolator
 @dataclass
 class ValueSurface:
     xs: np.ndarray
-    ys: np.ndarray       # solo |y| >= 0
+    ys: np.ndarray       # only |y| >= 0
     grid: np.ndarray     # (len(xs), len(ys))
     n_obs: int
 
@@ -62,7 +62,7 @@ def fit_value_surface(
     x = epv_table["x_start"].to_numpy(float)
     y = np.abs(epv_table["y_start"].to_numpy(float))
     v = epv_table["epv"].to_numpy(float)
-    # specchio su y=0 per non sottostimare la fascia centrale (kernel tagliato al bordo)
+    # mirror on y=0 so the central band is not underestimated (kernel cut at the edge)
     x2 = np.concatenate([x, x])
     y2 = np.concatenate([y, -y])
     v2 = np.concatenate([v, v])
@@ -80,6 +80,6 @@ def fit_value_surface(
         num = (w * v2[keep][None, :]).sum(axis=1)
         den = w.sum(axis=1)
         grid[i] = np.where(den > 1e-3, num / np.maximum(den, 1e-12), np.nan)
-    # zone senza dati (dietro la porta, angoli estremi): valore della colonna piu' vicina
+    # zones without data (behind the goal, extreme corners): value of the nearest column
     grid = pd.DataFrame(grid).ffill().bfill().T.ffill().bfill().T.to_numpy()
     return ValueSurface(xs=xs, ys=ys, grid=grid, n_obs=len(x))

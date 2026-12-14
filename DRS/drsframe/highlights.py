@@ -1,4 +1,4 @@
-"""Selezione degli episodi da mostrare e rendering in video."""
+"""Selection of the episodes to show, and video rendering."""
 from __future__ import annotations
 
 import subprocess
@@ -15,19 +15,19 @@ from .render import legend_card, render_window
 
 def pick_episodes(attacks: pd.DataFrame, match_id: int, n: int = 3, def_team=None,
                   min_gap_s: float = 15.0, fps: float = 10.0, prefer_reference: bool = False) -> pd.DataFrame:
-    """Episodi critici: attacchi pericolosi (z alto) con risposta peggiore dell'atteso.
+    """Critical episodes: dangerous attacks (high z) with a response worse than expected.
 
-    Ordinamento per danger_w * (-R_win): il prodotto premia gli attacchi che sono
-    insieme pericolosi e mal difesi. Si evitano episodi sovrapposti nel tempo.
+    Ordered by danger_w * (-R_win): the product rewards attacks that are both
+    dangerous and badly defended. Episodes that overlap in time are avoided.
     """
     a = attacks[(attacks["match_id"] == match_id)].dropna(subset=["R_win"])
     if def_team is not None:
         a = a[a["def_team"] == def_team]
-    # prima gli episodi critici (z > 1 e R < 0), poi gli altri; dentro: pericolo x risposta
+    # critical episodes first (z > 1 and R < 0), then the others; within each: danger x response
     a = a.assign(score=a["danger_w"] * (-a["R_win"]), crit=a["critical"].astype(int))
     keys = ["crit", "score"]
     if prefer_reference and "has_reference" in a:
-        # per lo staff: prima gli episodi critici per cui esiste un riferimento osservato
+        # for the staff: first the critical episodes for which an observed reference exists
         a = a.assign(ref=a["has_reference"].astype(int))
         keys = ["crit", "ref", "score"]
     a = a.sort_values(keys, ascending=[False] * len(keys))
@@ -43,16 +43,16 @@ def pick_episodes(attacks: pd.DataFrame, match_id: int, n: int = 3, def_team=Non
 
 def pick_league_episodes(attacks: pd.DataFrame, n: int = 10, per_match: int = 2, per_team: int = 3,
                          per_subtype: int | None = None, min_gap_s: float = 15.0, fps: float = 10.0) -> pd.DataFrame:
-    """Gli n episodi piu' significativi di tutto il campionato.
+    """The n most telling episodes of the whole league.
 
-    Stesso criterio di `pick_episodes`, su tutte le partite: prima gli episodi critici
-    (attacco pericoloso, z > 1, e risposta peggiore dell'attesa, R < 0), poi quelli con un
-    riferimento osservato per il confronto; dentro, ordinati per pericolo x risposta
-    (danger_w * -R_win). La scelta non guarda l'esito (tiro o no).
-    Varieta': al massimo `per_match` episodi per partita e `per_team` per squadra che difende,
-    cosi' il montaggio non e' tutto la stessa partita o la stessa squadra; con `per_subtype`
-    anche al massimo tanti episodi per tipo di attacco (i cross dominano altrimenti la lista,
-    ed e' il caso in cui la geometria, solo rasoterra, e' meno affidabile).
+    Same criterion as `pick_episodes`, over all matches: critical episodes first
+    (dangerous attack, z > 1, and response worse than expected, R < 0), then those with an
+    observed reference for the comparison; within each, ordered by danger x response
+    (danger_w * -R_win). The choice does not look at the outcome (shot or not).
+    Variety: at most `per_match` episodes per match and `per_team` per defending team,
+    so the montage is not all the same match or the same team; with `per_subtype` also at
+    most that many episodes per attack type (crosses would otherwise dominate the list,
+    and that is where the geometry, ground-ball only, is less reliable).
     """
     a = attacks.dropna(subset=["R_win"])
     a = a.assign(score=a["danger_w"] * (-a["R_win"]), crit=a["critical"].astype(int),
@@ -101,25 +101,25 @@ def render_highlights(res, data_root, cache_dir, match_id: int, out_dir, n: int 
         dteam = int(e.def_team)
         drf = tm.loc[dteam, "DRF"] if dteam in tm.index else np.nan
         rk = tm.loc[dteam, "rank_in_match"] if dteam in tm.index else "?"
-        kind = "corsa senza palla" if e.event_type == "off_ball_run" else "possesso palla al piede"
+        kind = "off-ball run" if e.event_type == "off_ball_run" else "possession on the ball"
         sub = e.event_subtype if isinstance(e.event_subtype, str) else ""
         label = (
-            f"EVENTO\n {kind}\n {sub}\n {str(e.player_name)[:20]}\n"
-            f" pericolo z = {e.danger_z:+.2f}\n rank pericolo {int(e.rank_danger_in_match)}"
-            f" nel match\n R medio = {e.R_win:+.4f}\n"
-            f" esito: {'tiro' if bool(e.lead_to_shot) else 'nessun tiro'}"
+            f"EVENT\n {kind}\n {sub}\n {str(e.player_name)[:20]}\n"
+            f" danger z = {e.danger_z:+.2f}\n danger rank {int(e.rank_danger_in_match)}"
+            f" in the match\n mean R = {e.R_win:+.4f}\n"
+            f" outcome: {'shot' if bool(e.lead_to_shot) else 'no shot'}"
         )
         if pd.notna(e.get("marker_id", np.nan)) and int(e.get("marker_id", -1)) >= 0:
             pl = md.players.set_index("id")
             mid_ = int(e.marker_id)
             mname = pl["short_name"].get(mid_, str(mid_))
-            label += f"\n marcatore: {str(mname)[:16]}\n  dist media {e.marker_d_mark:.1f} m"
+            label += f"\n marker: {str(mname)[:16]}\n  mean dist {e.marker_d_mark:.1f} m"
             if pd.notna(e.get("marker_goal_side", np.nan)):
-                label += f"\n  lato porta {100 * e.marker_goal_side:.0f}%"
+                label += f"\n  goal-side {100 * e.marker_goal_side:.0f}%"
         mm, ss = divmod(int(e.frame_start / cfg.fps), 60)
-        title = f"{names.get(dteam, dteam)} difende vs {names.get(int(e.team_id), e.team_id)} — {mm:02d}:{ss:02d}"
-        subtitle = (f"match {match_id} · episodio {k}/{len(eps)} · DRF partita {1000 * drf:+.2f} mEPV"
-                    f" (rank {rk}/2 nel match) · attacco verso destra")
+        title = f"{names.get(dteam, dteam)} defending against {names.get(int(e.team_id), e.team_id)} — {mm:02d}:{ss:02d}"
+        subtitle = (f"match {match_id} · episode {k}/{len(eps)} · match DRF {1000 * drf:+.2f} mEPV"
+                    f" (rank {rk}/2 in the match) · attacking to the right")
         p = render_window(st, extra, fm, md.players, t0, t1,
                           out_dir / f"{match_id}_ep{k}_{e.event_type}.mp4",
                           title=title, subtitle=subtitle, cfg=cfg,

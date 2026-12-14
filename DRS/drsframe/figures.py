@@ -1,4 +1,4 @@
-"""Figure statiche per README / paper."""
+"""Static figures for the README / paper."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,8 +14,8 @@ SURF = "#fcfcfb"
 INK = "#0b0b0b"
 INK2 = "#52514e"
 GRID = "#e4e3df"
-POS = "#2a78d6"   # meglio dell'atteso
-NEG = "#e34948"   # peggio dell'atteso
+POS = "#2a78d6"   # better than expected
+NEG = "#e34948"   # worse than expected
 
 
 def _style(ax):
@@ -30,7 +30,7 @@ def _style(ax):
 
 
 def fig_league(league: pd.DataFrame, team_match: pd.DataFrame, out: str | Path) -> Path:
-    """DRF per squadra (mEPV): barra = media EB-shrunk, punti = singole partite."""
+    """DRF per team (mEPV): bar = EB-shrunk mean, dots = single matches."""
     lg = league.sort_values("DRF_shrunk")
     fig, ax = plt.subplots(figsize=(8, 5.2), facecolor=SURF)
     _style(ax)
@@ -43,12 +43,12 @@ def fig_league(league: pd.DataFrame, team_match: pd.DataFrame, out: str | Path) 
     ax.axvline(0, color=INK2, lw=1)
     ax.set_yticks(y)
     ax.set_yticklabels([f"{n}  ({m})" for n, m in zip(lg["team"], lg["matches"])], color=INK, fontsize=9)
-    ax.set_xlabel("DRF — risposta difensiva pesata per pericolo (mEPV per frame)", color=INK2, fontsize=9)
-    ax.set_title("Chi difende meglio dell'atteso, a parità di attacco subito",
+    ax.set_xlabel("DRF: defensive response weighted by danger (mEPV per frame)", color=INK2, fontsize=9)
+    ax.set_title("Who defends better than expected, at equal attack suffered",
                  color=INK, fontsize=12, loc="left", weight="bold")
-    ax.text(0, -0.13, "Barra: media per squadra con shrinkage empirico-bayes (tra parentesi le partite). "
-            "Cerchi: singole partite.\nBlu = concede meno esposizione dell'atteso, rosso = di più. "
-            "20 match A-League 24/25, SkillCorner open data.",
+    ax.text(0, -0.13, "Bar: team mean with empirical-Bayes shrinkage (matches in brackets). "
+            "Circles: single matches.\nBlue = concedes less exposure than expected, red = more. "
+            "20 A-League 24/25 matches, SkillCorner open data.",
             transform=ax.transAxes, color=INK2, fontsize=8, va="top")
     fig.tight_layout()
     out = Path(out)
@@ -58,7 +58,7 @@ def fig_league(league: pd.DataFrame, team_match: pd.DataFrame, out: str | Path) 
 
 
 def fig_response_effect(attacks: pd.DataFrame, out: str | Path, col: str = "R_win") -> Path:
-    """Tasso di lead_to_shot per quintile di risposta, dentro 3 fasce di pericolo."""
+    """lead_to_shot rate per response quintile, within 3 danger bands."""
     a = attacks.dropna(subset=[col, "danger_z"]).copy()
     a["danger_band"] = pd.cut(a["danger_z"], [-np.inf, 0, 1, np.inf],
                               labels=["z < 0", "0 ≤ z < 1", "z ≥ 1"])
@@ -76,11 +76,11 @@ def fig_response_effect(attacks: pd.DataFrame, out: str | Path, col: str = "R_wi
         x = d["rq"].to_numpy() + 1
         ax.bar(x, 100 * p, width=0.6, color=POS, zorder=2)
         ax.errorbar(x, 100 * p, yerr=196 * se, fmt="none", ecolor=INK2, lw=1, zorder=3)
-        ax.set_title(f"pericolo {band}", color=INK, fontsize=10, loc="left")
+        ax.set_title(f"danger {band}", color=INK, fontsize=10, loc="left")
         ax.set_xticks([1, 5])
-        ax.set_xticklabels(["risposta\npeggiore", "risposta\nmigliore"], fontsize=8)
-    axes[0].set_ylabel("% attacchi che portano al tiro", color=INK2, fontsize=9)
-    fig.suptitle("A parità di pericolo, le risposte peggiori concedono più tiri",
+        ax.set_xticklabels(["worse\nresponse", "better\nresponse"], fontsize=8)
+    axes[0].set_ylabel("% of attacks that lead to a shot", color=INK2, fontsize=9)
+    fig.suptitle("At equal danger, worse responses concede more shots",
                  color=INK, fontsize=12, x=0.01, ha="left", weight="bold")
     fig.tight_layout()
     out = Path(out)
@@ -90,11 +90,11 @@ def fig_response_effect(attacks: pd.DataFrame, out: str | Path, col: str = "R_wi
 
 
 def _place_labels(fig, ax, x, y, labels, fontsize=8.5, marker_px=7):
-    """Etichette dirette senza sovrapposizioni.
+    """Direct labels without overlaps.
 
-    Per ogni punto prova 8 direzioni a distanza crescente (vicino, medio, lontano) e prende
-    la prima posizione che non tocca etichette gia' piazzate, altri marcatori o i bordi.
-    Oltre la distanza minima l'etichetta e' collegata al punto da un filo sottile.
+    For every point it tries 8 directions at increasing distance (near, medium, far) and takes
+    the first position that touches no label already placed, no other marker and no edge.
+    Beyond the minimum distance the label is joined to the point by a thin thread.
     """
     from matplotlib.text import Text
     from matplotlib.transforms import Bbox
@@ -116,8 +116,8 @@ def _place_labels(fig, ax, x, y, labels, fontsize=8.5, marker_px=7):
                 kw = dict(arrowprops=dict(arrowstyle="-", color=INK2, lw=0.6, shrinkA=0, shrinkB=5)) if rad > 10 else {}
                 tx = ax.annotate(labels[i], (x[i], y[i]), xytext=(ux * rad, uy * rad), textcoords="offset points",
                                  ha=ha, va=va, fontsize=fontsize, color=INK, zorder=4, **kw)
-                tx.update_positions(r)  # senza questo l'estensione e' calcolata sul punto, non sull'offset
-                bb = Text.get_window_extent(tx, r).expanded(1.03, 1.12)  # solo il testo, non il filo
+                tx.update_positions(r)  # without this the extent is computed on the point, not on the offset
+                bb = Text.get_window_extent(tx, r).expanded(1.03, 1.12)  # the text only, not the thread
                 inside = frame.contains(bb.x0, bb.y0) and frame.contains(bb.x1, bb.y1)
                 clash = any(bb.overlaps(q) for q in placed) or any(
                     bb.overlaps(q) for j, q in enumerate(boxes_pt) if j != i)
@@ -135,19 +135,19 @@ def _place_labels(fig, ax, x, y, labels, fontsize=8.5, marker_px=7):
 
 
 def fig_load_response(tm_with_load: pd.DataFrame, out: str | Path, resp: str = "DRF_opt") -> Path:
-    """Due assi per squadra: carico subito (x) e qualità della risposta (y).
+    """Two axes per team: load suffered (x) and quality of the response (y).
 
-    La risposta di default e' DRF_opt (copertura delle linee di passaggio), il tratto di
-    squadra piu' stabile (split-half 0.73). Pannello destro: con cosa correla, squadra-partita
-    per squadra-partita, la metrica che un analista usa oggi (tiri concessi) rispetto alla
-    risposta. Se i tiri concessi seguono il carico, misurano quanto sei stato attaccato,
-    non come hai difeso.
+    The default response is DRF_opt (coverage of the passing lanes), the most stable team
+    trait (split-half 0.73). Right panel: what the metric an analyst uses today (shots
+    conceded) correlates with, team-match by team-match, compared with the response. If
+    shots conceded follow the load, they measure how much you were attacked, not how you
+    defended.
     """
     from scipy.stats import spearmanr
     from .load import team_axes
 
     t = team_axes(tm_with_load)
-    src = tm_with_load["load_source"].dropna().iloc[0] if "load_source" in tm_with_load else "carico"
+    src = tm_with_load["load_source"].dropna().iloc[0] if "load_source" in tm_with_load else "load"
     fig = plt.figure(figsize=(11, 5.6), facecolor=SURF)
     ax = fig.add_axes([0.07, 0.14, 0.56, 0.72])
     bx = fig.add_axes([0.72, 0.30, 0.25, 0.40])
@@ -165,20 +165,20 @@ def fig_load_response(tm_with_load: pd.DataFrame, out: str | Path, resp: str = "
     ax.set_ylim(-yl, yl)
     _place_labels(fig, ax, x, y, [f"{a} ({b})" for a, b in zip(t.get("team", t["def_team"]), t["matches"])])
     q = dict(color=INK2, fontsize=8.5, style="italic")
-    ax.text(0.01, 0.98, "poco attaccate, rispondono bene", transform=ax.transAxes, va="top", **q)
-    ax.text(0.99, 0.98, "molto attaccate, rispondono bene", transform=ax.transAxes, va="top", ha="right", **q)
-    ax.text(0.01, 0.02, "poco attaccate, rispondono male", transform=ax.transAxes, **q)
-    ax.text(0.99, 0.02, "molto attaccate, rispondono male", transform=ax.transAxes, ha="right", **q)
-    ax.set_xlabel(f"carico subito → ({src})", color=INK2, fontsize=9)
-    ax.set_ylabel(f"risposta: {resp} (mEPV per frame, >0 meglio dell'atteso)", color=INK2, fontsize=9)
-    ax.set_title("Quanto vieni attaccato e come rispondi sono due cose diverse",
+    ax.text(0.01, 0.98, "little attacked, respond well", transform=ax.transAxes, va="top", **q)
+    ax.text(0.99, 0.98, "heavily attacked, respond well", transform=ax.transAxes, va="top", ha="right", **q)
+    ax.text(0.01, 0.02, "little attacked, respond badly", transform=ax.transAxes, **q)
+    ax.text(0.99, 0.02, "heavily attacked, respond badly", transform=ax.transAxes, ha="right", **q)
+    ax.set_xlabel(f"load suffered → ({src})", color=INK2, fontsize=9)
+    ax.set_ylabel(f"response: {resp} (mEPV per frame, >0 better than expected)", color=INK2, fontsize=9)
+    ax.set_title("How much you are attacked and how you respond are two different things",
                  color=INK, fontsize=12.5, loc="left", weight="bold")
 
     tm = tm_with_load.dropna(subset=["load", "shots_conceded", resp])
     vals = [spearmanr(tm["shots_conceded"], tm["load"]).correlation,
             spearmanr(tm[resp], tm["load"]).correlation]
     _style(bx)
-    labels = ["tiri concessi", f"{resp} (risposta)"]
+    labels = ["shots conceded", f"{resp} (response)"]
     bx.barh([1, 0], vals, height=0.5, color=[NEG, POS], zorder=2)
     bx.axvline(0, color=INK2, lw=1)
     bx.set_xlim(-1, 1)
@@ -187,9 +187,9 @@ def fig_load_response(tm_with_load: pd.DataFrame, out: str | Path, resp: str = "
     for yy, v in zip([1, 0], vals):
         bx.text(v + (0.04 if v >= 0 else -0.04), yy, f"{v:+.2f}", va="center",
                 ha="left" if v >= 0 else "right", color=INK, fontsize=9)
-    bx.set_title("correlazione con il carico\n(squadra-partita, Spearman)", color=INK, fontsize=9.5, loc="left")
-    fig.text(0.07, 0.03, "Dimensione del punto = partite giocate (tra parentesi). Linea verticale = carico mediano. "
-             "20 match A-League 24/25, SkillCorner open data.", color=INK2, fontsize=8)
+    bx.set_title("correlation with load\n(team-match, Spearman)", color=INK, fontsize=9.5, loc="left")
+    fig.text(0.07, 0.03, "Dot size = matches played (in brackets). Vertical line = median load. "
+             "20 A-League 24/25 matches, SkillCorner open data.", color=INK2, fontsize=8)
     out = Path(out)
     fig.savefig(out, dpi=160, facecolor=SURF)
     plt.close(fig)

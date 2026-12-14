@@ -1,4 +1,4 @@
-"""Verifica che fast_cover riproduca geometry._coverage_chunk (parametri della letteratura)."""
+"""Check that fast_cover reproduces geometry._coverage_chunk (parameters from the literature)."""
 import json, numpy as np
 import drsframe.geometry as G
 from drsframe.config import Config

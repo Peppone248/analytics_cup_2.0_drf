@@ -1,28 +1,28 @@
-"""Geometria difensiva frame-by-frame.
+"""Frame-by-frame defensive geometry.
 
-Per ogni frame con una squadra in possesso (da phases_of_play):
+For every frame with a team in possession (from phases_of_play):
 
-1. **orientamento**: tutto viene ruotato di 180 gradi quando la squadra in possesso attacca
-   da destra a sinistra, cosi' l'attacco va sempre verso +x e la porta difesa e' (L/2, 0);
+1. **orientation**: everything is rotated by 180 degrees when the team in possession attacks
+   from right to left, so the attack always goes towards +x and the defended goal is (L/2, 0);
 2. **time-to-intercept** (Spearman 2018, Bekkers 2025 *Pressing Intensity*):
        T_i(q) = t_r + |p_i + v_i t_r - q| / v_max
-   tempo che il difensore i impiega a raggiungere il punto q mantenendo per t_r secondi
-   la velocita' attuale; trasformato in probabilita' con una logistica di scala sigma;
-3. **copertura di un'opzione di passaggio** j: il difensore contende se arriva sul punto
-   di ricezione q_j entro l'arrivo della palla (+ margine) oppure se taglia la linea di
-   passaggio palla->q_j prima della palla. C_j = 1 - prod_i (1 - p_ij);
-   **passaggio alto** (cfg.aerial): la linea non si taglia, conta solo l'arrivo sul punto
-   di ricezione entro il tempo di volo osservato t_aria = a + b * d. L'opzione vale come la
-   meno coperta delle due consegne (l'attaccante sceglie quella migliore per lui):
-   C_j = min(C_j^terra, C_j^alto), e p_ij e' quella della consegna scelta, cosi' la LOO
-   in exposure.py resta esatta;
-4. **marcatura**: assegnazione ungherese difensori di movimento -> attaccanti di
-   movimento, costo = distanza dal punto di marcatura ideale (lato porta), opzione
-   "a zona" oltre una distanza massima, isteresi per stabilizzare l'assegnazione nel tempo.
+   the time defender i needs to reach point q while keeping their current velocity for
+   t_r seconds; turned into a probability with a logistic of scale sigma;
+3. **coverage of a passing option** j: the defender contests it if they reach the
+   reception point q_j by the time the ball arrives (+ margin) or if they cut the ball->q_j
+   passing line before the ball does. C_j = 1 - prod_i (1 - p_ij);
+   **aerial pass** (cfg.aerial): the line cannot be cut, only arrival at the reception
+   point within the observed flight time t_air = a + b * d counts. The option is worth as
+   much as the less covered of the two deliveries (the attacker picks the better one for
+   them): C_j = min(C_j^ground, C_j^aerial), and p_ij is the one of the chosen delivery, so
+   the LOO in exposure.py stays exact;
+4. **marking**: Hungarian assignment of outfield defenders -> outfield attackers,
+   cost = distance from the ideal marking point (goal side), "zonal" option beyond a
+   maximum distance, hysteresis to stabilise the assignment over time.
 
-Le quantita' dipendenti dal valore della posizione (esposizione) sono calcolate dopo,
-in exposure.py, cosi' la superficie di valore puo' essere rifittata per fold senza
-ricalcolare la geometria.
+The quantities that depend on position value (exposure) are computed afterwards,
+in exposure.py, so the value surface can be refitted per fold without recomputing
+the geometry.
 """
 from __future__ import annotations
 
@@ -40,44 +40,44 @@ NSLOT = 11
 
 @dataclass
 class FrameState:
-    """Stato geometrico orientato dei frame validi di un match.
+    """Oriented geometric state of the valid frames of a match.
 
-    Tutte le coordinate sono nel sistema della squadra in possesso (attacca verso +x).
-    Gli slot vuoti hanno id -1 e posizione NaN.
+    All coordinates are in the system of the team in possession (attacking towards +x).
+    Empty slots have id -1 and NaN position.
     """
     match_id: int
     pitch_length: float
     pitch_width: float
     frame: np.ndarray        # (T,)
     period: np.ndarray       # (T,)
-    sign: np.ndarray         # (T,) +1 se l'attacco va verso +x nel sistema assoluto
+    sign: np.ndarray         # (T,) +1 if the attack goes towards +x in the absolute system
     att_team: np.ndarray     # (T,)
     def_team: np.ndarray     # (T,)
     phase_index: np.ndarray  # (T,)
     ip_phase: np.ndarray     # (T,) object
     oop_phase: np.ndarray    # (T,) object
-    ball: np.ndarray         # (T, 3) orientata
+    ball: np.ndarray         # (T, 3) oriented
     ball_vel: np.ndarray     # (T, 2)
-    A: np.ndarray            # (T, 11, 2) attaccanti
+    A: np.ndarray            # (T, 11, 2) attackers
     Av: np.ndarray           # (T, 11, 2)
     Aid: np.ndarray          # (T, 11)
     Agk: np.ndarray          # (T, 11) bool
-    D: np.ndarray            # (T, 11, 2) difensori
+    D: np.ndarray            # (T, 11, 2) defenders
     Dv: np.ndarray
     Did: np.ndarray
     Dgk: np.ndarray
-    carrier: np.ndarray      # (T,) slot attaccante in possesso, -1 se palla libera/in volo
-    Q: np.ndarray            # (T, 11, 2) punto di ricezione proiettato per ogni attaccante
-    p_int: np.ndarray        # (T, 11 att, 11 def) prob. che il difensore contenda l'opzione
-    cover: np.ndarray        # (T, 11) copertura C_j
-    air_mode: np.ndarray     # (T, 11) bool: l'opzione e' meno coperta se servita alta
-    p_carrier: np.ndarray    # (T, 11 def) prob. di arrivare sul portatore entro T_press
-    press_carrier: np.ndarray  # (T,) pressione totale sul portatore
-    mark: np.ndarray         # (T, 11 def) slot attaccante marcato, -1 = a zona / portiere
-    d_ball: np.ndarray       # (T, 11 def) distanza difensore-palla
-    d_mark: np.ndarray       # (T, 11 def) distanza difensore-attaccante marcato
-    d_ideal: np.ndarray      # (T, 11 def) distanza dal punto di marcatura ideale
-    goal_side: np.ndarray    # (T, 11 def) 1 se piu' vicino alla porta dell'attaccante marcato
+    carrier: np.ndarray      # (T,) attacker slot in possession, -1 if the ball is loose/in flight
+    Q: np.ndarray            # (T, 11, 2) projected reception point for every attacker
+    p_int: np.ndarray        # (T, 11 att, 11 def) probability that the defender contests the option
+    cover: np.ndarray        # (T, 11) coverage C_j
+    air_mode: np.ndarray     # (T, 11) bool: the option is less covered if served in the air
+    p_carrier: np.ndarray    # (T, 11 def) probability of reaching the carrier within T_press
+    press_carrier: np.ndarray  # (T,) total pressure on the carrier
+    mark: np.ndarray         # (T, 11 def) marked attacker slot, -1 = zonal / goalkeeper
+    d_ball: np.ndarray       # (T, 11 def) defender-ball distance
+    d_mark: np.ndarray       # (T, 11 def) defender to marked-attacker distance
+    d_ideal: np.ndarray      # (T, 11 def) distance from the ideal marking point
+    goal_side: np.ndarray    # (T, 11 def) 1 if closer to the goal than the marked attacker
 
     @property
     def n(self) -> int:
@@ -85,30 +85,30 @@ class FrameState:
 
     @property
     def goal(self) -> np.ndarray:
-        """Porta difesa (attaccata) nel sistema orientato."""
+        """Defended (attacked) goal in the oriented system."""
         return np.array([self.pitch_length / 2.0, 0.0], dtype=np.float32)
 
 
 # ---------------------------------------------------------------------------
-# primitive vettoriali
+# vector primitives
 # ---------------------------------------------------------------------------
 
 def logistic_time(dt: np.ndarray, sigma: float) -> np.ndarray:
-    """P(arrivo in tempo) dato il margine dt = t_ball - t_defender (secondi)."""
+    """P(arrival in time) given the margin dt = t_ball - t_defender (seconds)."""
     k = np.pi / (np.sqrt(3.0) * sigma)
     return 1.0 / (1.0 + np.exp(-k * np.clip(dt, -30, 30)))
 
 
 def time_to_point(Dp: np.ndarray, Dv: np.ndarray, target: np.ndarray, cfg: Config) -> np.ndarray:
-    """Tempo di arrivo dei difensori su uno o piu' punti.
+    """Arrival time of the defenders at one or more points.
 
     Dp, Dv: (..., nd, 2); target: (..., m, 2) -> (..., m, nd)
 
-    cfg.accel None: dopo la reazione il difensore va subito a v_max (Spearman 2018).
-    cfg.accel > 0 : parte dalla componente della sua velocita' verso il punto (u0 in [0, v_max])
-                    e accelera a cfg.accel fino a v_max, poi prosegue a velocita' costante.
+    cfg.accel None: after the reaction the defender goes straight to v_max (Spearman 2018).
+    cfg.accel > 0 : starts from the component of their velocity towards the point (u0 in [0, v_max])
+                    and accelerates at cfg.accel up to v_max, then continues at constant speed.
     """
-    if not cfg.defender_velocity:      # prova di ricerca: solo posizioni, difensori fermi
+    if not cfg.defender_velocity:      # research test: positions only, stationary defenders
         Dv = np.zeros_like(Dv)
     start = Dp + Dv * cfg.reaction_time                       # (..., nd, 2)
     diff = target[..., :, None, :] - start[..., None, :, :]   # (..., m, nd, 2)
@@ -125,7 +125,7 @@ def time_to_point(Dp: np.ndarray, Dv: np.ndarray, target: np.ndarray, cfg: Confi
 
 
 def _velocity(pos: np.ndarray, frame: np.ndarray, cfg: Config) -> np.ndarray:
-    """Velocita' su posizioni assolute lisciate; NaN attraverso i buchi di frame."""
+    """Speeds on smoothed absolute positions; NaN across frame gaps."""
     sm = pos.copy()
     nan = np.isnan(sm)
     filled = np.where(nan, 0.0, sm)
@@ -144,7 +144,7 @@ def _velocity(pos: np.ndarray, frame: np.ndarray, cfg: Config) -> np.ndarray:
 
 
 def _team_slots(pos, vel, players, team_ids, rows, teams_per_row):
-    """Riempie gli 11 slot per la squadra indicata riga per riga."""
+    """Fill the 11 slots for the given team, row by row."""
     T = len(rows)
     P = np.full((T, NSLOT, 2), np.nan, dtype=np.float32)
     V = np.zeros((T, NSLOT, 2), dtype=np.float32)
@@ -169,7 +169,7 @@ def _team_slots(pos, vel, players, team_ids, rows, teams_per_row):
 
 
 # ---------------------------------------------------------------------------
-# costruzione dello stato
+# state construction
 # ---------------------------------------------------------------------------
 
 def build_frame_state(md: MatchData, cfg: Config | None = None, chunk: int = 4000) -> FrameState:
@@ -224,8 +224,8 @@ def build_frame_state(md: MatchData, cfg: Config | None = None, chunk: int = 400
 
 
 def _carrier_slots(md, rows, Aid, A, ball) -> np.ndarray:
-    """Portatore: player_id del tracking se della squadra in possesso, altrimenti
-    l'attaccante piu' vicino alla palla entro 2.5 m con palla sotto 1.5 m."""
+    """Carrier: the tracking player_id if from the team in possession, otherwise
+    the attacker closest to the ball within 2.5 m with the ball below 1.5 m."""
     T = len(rows)
     out = np.full(T, -1, dtype=np.int64)
     pp = md.poss_player[rows]
@@ -247,7 +247,7 @@ def _coverage_chunk(st: FrameState, sl: slice, cfg: Config) -> None:
     n = A.shape[0]
     L, W = st.pitch_length, st.pitch_width
 
-    # punto di ricezione proiettato: l'attaccante continua a correre fino all'arrivo palla
+    # projected reception point: the attacker keeps running until the ball arrives
     dist_b = np.linalg.norm(A - b[:, None, :], axis=-1)                    # (n, 11)
     t_ball = cfg.kick_time + dist_b / cfg.ball_speed
     if cfg.project_attackers:
@@ -260,12 +260,12 @@ def _coverage_chunk(st: FrameState, sl: slice, cfg: Config) -> None:
     dist_q = np.linalg.norm(Q - b[:, None, :], axis=-1)
     t_ball_q = cfg.kick_time + dist_q / cfg.ball_speed
 
-    Dz = np.where(np.isnan(D), 1e4, D)                                   # slot vuoti lontanissimi
-    # 1) arrivo sul punto di ricezione
+    Dz = np.where(np.isnan(D), 1e4, D)                                   # empty slots very far away
+    # 1) arrival at the reception point
     t_def_q = time_to_point(Dz, Dv, np.nan_to_num(Q, nan=1e4), cfg)       # (n, 11a, 11d)
     p_rec = logistic_time(t_ball_q[..., None] + cfg.reception_slack - t_def_q, cfg.sigma)
 
-    # 2) taglio della linea di passaggio
+    # 2) cutting the passing line
     K = cfg.lane_points
     f = (np.arange(1, K + 1) / (K + 1)).astype(np.float32)               # (K,)
     lane = b[:, None, None, :] + f[None, None, :, None] * (Q - b[:, None, :])[:, :, None, :]
@@ -279,9 +279,9 @@ def _coverage_chunk(st: FrameState, sl: slice, cfg: Config) -> None:
     p[dead] = 0.0
     cover = 1.0 - np.prod(1.0 - np.clip(p, 0, 0.999), axis=2)
 
-    # 3) consegna alta: nessun taglio di linea, solo arrivo sul punto entro il tempo di volo.
-    #    La palla alta si gioca nello spazio: il bersaglio corre per tutto il volo, quindi ha
-    #    il suo punto di ricezione Q_air (proiezione fino a cfg.air_proj_cap secondi).
+    # 3) aerial delivery: no line cut, only arrival at the point within the flight time.
+    #    An aerial ball is played into space: the target runs for the whole flight, so they have
+    #    their own reception point Q_air (projection up to cfg.air_proj_cap seconds).
     air = np.zeros(cover.shape, bool)
     if cfg.aerial:
         if cfg.project_attackers:
@@ -295,9 +295,9 @@ def _coverage_chunk(st: FrameState, sl: slice, cfg: Config) -> None:
         t_air_q = cfg.air_time_intercept + cfg.air_time_per_m * dist_qa
         t_def_qa = time_to_point(Dz, Dv, np.nan_to_num(Q_air, nan=1e4), cfg)
         if cfg.aerial_mode == "race":
-            # gara: il difensore vince se arriva prima di chi gioca il pallone,
-            # t_play = max(arrivo della palla, arrivo del bersaglio); nessun margine.
-            # Se anche il bersaglio e' in tempo il difensore contende in duello (air_duel).
+            # race: the defender wins if they arrive before whoever plays the ball,
+            # t_play = max(ball arrival, target arrival); no margin.
+            # If the target is also in time the defender contests in a duel (air_duel).
             spd = np.linalg.norm(Av, axis=-1)
             disp = np.linalg.norm(Q_air - A, axis=-1)
             t_att = np.where(disp < 1e-6, 0.0, disp / np.maximum(spd, 1e-6))
@@ -305,7 +305,7 @@ def _coverage_chunk(st: FrameState, sl: slice, cfg: Config) -> None:
             att_in_time = logistic_time(t_air_q - t_att, cfg.sigma)
             duel = 1.0 - (1.0 - cfg.air_duel) * att_in_time
             p_air = logistic_time(t_play[..., None] - t_def_qa, cfg.sigma) * duel[..., None]
-        else:   # "v1": arriva entro palla + margine
+        else:   # "v1": arrives within ball + margin
             p_air = logistic_time(t_air_q[..., None] + cfg.reception_slack - t_def_qa, cfg.sigma)
         p_air = np.nan_to_num(p_air, nan=0.0).astype(np.float32)
         p_air[dead] = 0.0
@@ -313,14 +313,14 @@ def _coverage_chunk(st: FrameState, sl: slice, cfg: Config) -> None:
         air = cover_air < cover
         p = np.where(air[..., None], p_air, p)
         cover = np.where(air, cover_air, cover)
-        Q = np.where(air[..., None], Q_air, Q)   # il guadagno si calcola dove arriva la palla
+        Q = np.where(air[..., None], Q_air, Q)   # the gain is computed where the ball arrives
 
     st.Q[sl] = Q
     st.p_int[sl] = p
     st.cover[sl] = cover
     st.air_mode[sl] = air
 
-    # pressione sul portatore (Pressing Intensity: soglia T sul tempo di arrivo)
+    # pressure on the carrier (Pressing Intensity: threshold T on the arrival time)
     t_def_b = time_to_point(Dz, Dv, b[:, None, :], cfg)[:, 0, :]         # (n, 11d)
     pc = logistic_time(cfg.carrier_pressure_T - t_def_b, cfg.sigma).astype(np.float32)
     pc[np.isnan(D[..., 0])] = 0.0
@@ -331,12 +331,12 @@ def _coverage_chunk(st: FrameState, sl: slice, cfg: Config) -> None:
 
 
 def _marking(st: FrameState, cfg: Config) -> None:
-    """Assegnazione difensore -> attaccante da marcare, frame per frame.
+    """Assignment of defender -> attacker to mark, frame by frame.
 
-    Costo = distanza del difensore dal punto di marcatura ideale m_j, a cfg.mark_goal_side_offset
-    metri dall'attaccante verso la porta difesa. L'opzione dummy "a zona" costa
-    cfg.mark_max_distance: un difensore piu' lontano di cosi' da ogni punto ideale non marca.
-    Isteresi: mantenere la coppia del frame precedente costa cfg.mark_hysteresis metri in meno.
+    Cost = distance of the defender from the ideal marking point m_j, cfg.mark_goal_side_offset
+    metres from the attacker towards the defended goal. The dummy "zonal" option costs
+    cfg.mark_max_distance: a defender farther than that from every ideal point does not mark.
+    Hysteresis: keeping the previous frame's pair costs cfg.mark_hysteresis metres less.
     """
     G = st.goal
     prev = {}  # (def_id) -> att_id

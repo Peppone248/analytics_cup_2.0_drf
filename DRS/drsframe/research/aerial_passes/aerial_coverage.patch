@@ -2,40 +2,40 @@ diff -ruN a/DRS/drsframe/config.py b/DRS/drsframe/config.py
 --- a/DRS/drsframe/config.py	2026-11-24 21:30:07.066914405 +0100
 +++ b/DRS/drsframe/config.py	2026-11-24 21:30:07.068985826 +0100
 @@ -22,6 +22,12 @@
-     lane_points: int = 8              # punti campionati sulla linea di passaggio
-     carrier_pressure_T: float = 1.5   # s, soglia Pressing Intensity per il portatore
+     lane_points: int = 8              # points sampled along the passing line
+     carrier_pressure_T: float = 1.5   # s, Pressing Intensity threshold for the carrier
  
-+    # --- passaggio alto (research/aerial_passes, 2.713 passaggi alti dei 20 match) ---
-+    aerial: bool = True               # copertura dell'opzione = min(rasoterra, alto)
-+    air_time_intercept: float = 1.27  # s, tempo di volo alto: t = a + b * distanza
-+    air_time_per_m: float = 0.041     # s/m (mediana osservata; residuo sd ~1 s)
-+    air_proj_cap: float = 3.0         # s, il bersaglio corre per tutto il volo (lanci 35-50 m: 2.8 s)
++    # --- aerial pass (research/aerial_passes, 2,713 aerial passes in the 20 matches) ---
++    aerial: bool = True               # option coverage = min(ground, aerial)
++    air_time_intercept: float = 1.27  # s, aerial flight time: t = a + b * distance
++    air_time_per_m: float = 0.041     # s/m (observed median; residual sd ~1 s)
++    air_proj_cap: float = 3.0         # s, the target runs for the whole flight (35-50 m long balls: 2.8 s)
 +
      # --- marcatura ---------------------------------------------------------
-     mark_goal_side_offset: float = 1.5  # m, punto di marcatura ideale verso la propria porta
-     mark_max_distance: float = 12.0     # m, oltre il difensore e' "a zona" (non assegnato)
+     mark_goal_side_offset: float = 1.5  # m, ideal marking point towards the defender's own goal
+     mark_max_distance: float = 12.0     # m, beyond this the defender is zonal (not assigned)
 diff -ruN a/DRS/drsframe/geometry.py b/DRS/drsframe/geometry.py
 --- a/DRS/drsframe/geometry.py	2026-11-24 21:30:07.065538194 +0100
 +++ b/DRS/drsframe/geometry.py	2026-11-24 21:30:07.068878957 +0100
 @@ -11,6 +11,11 @@
- 3. **copertura di un'opzione di passaggio** j: il difensore contende se arriva sul punto
-    di ricezione q_j entro l'arrivo della palla (+ margine) oppure se taglia la linea di
-    passaggio palla->q_j prima della palla. C_j = 1 - prod_i (1 - p_ij);
-+   **passaggio alto** (cfg.aerial): la linea non si taglia, conta solo l'arrivo sul punto
-+   di ricezione entro il tempo di volo osservato t_aria = a + b * d. L'opzione vale come la
-+   meno coperta delle due consegne (l'attaccante sceglie quella migliore per lui):
-+   C_j = min(C_j^terra, C_j^alto), e p_ij e' quella della consegna scelta, cosi' la LOO
+ 3. **coverage of a passing option** j: the defender contests it if they reach the reception
+    point q_j by the time the ball arrives (+ margin) or if they cut the ball->q_j passing
+    line before the ball does. C_j = 1 - prod_i (1 - p_ij);
++   **aerial pass** (cfg.aerial): the line cannot be cut, only arrival at the reception
++   point within the observed flight time t_air = a + b * d counts. The option is worth as
++   much as the less covered of the two deliveries (the attacker picks the better one for them):
++   C_j = min(C_j^ground, C_j^aerial), and p_ij is the one of the chosen delivery, so the LOO
 +   in exposure.py resta esatta;
- 4. **marcatura**: assegnazione ungherese difensori di movimento -> attaccanti di
-    movimento, costo = distanza dal punto di marcatura ideale (lato porta), opzione
-    "a zona" oltre una distanza massima, isteresi per stabilizzare l'assegnazione nel tempo.
+ 4. **marking**: Hungarian assignment of outfield defenders -> outfield attackers,
+    cost = distance from the ideal marking point (goal side), "zonal" option beyond a
+    maximum distance, hysteresis to stabilise the assignment over time.
 @@ -65,6 +70,7 @@
-     Q: np.ndarray            # (T, 11, 2) punto di ricezione proiettato per ogni attaccante
-     p_int: np.ndarray        # (T, 11 att, 11 def) prob. che il difensore contenda l'opzione
-     cover: np.ndarray        # (T, 11) copertura C_j
-+    air_mode: np.ndarray     # (T, 11) bool: l'opzione e' meno coperta se servita alta
-     p_carrier: np.ndarray    # (T, 11 def) prob. di arrivare sul portatore entro T_press
-     press_carrier: np.ndarray  # (T,) pressione totale sul portatore
+     Q: np.ndarray            # (T, 11, 2) projected reception point for every attacker
+     p_int: np.ndarray        # (T, 11 att, 11 def) probability that the defender contests the option
+     cover: np.ndarray        # (T, 11) coverage C_j
++    air_mode: np.ndarray     # (T, 11) bool: the option is less covered if served in the air
+     p_carrier: np.ndarray    # (T, 11 def) probability of reaching the carrier within T_press
+     press_carrier: np.ndarray  # (T,) total pressure on the carrier
      mark: np.ndarray         # (T, 11 def) slot attaccante marcato, -1 = a zona / portiere
 @@ -187,6 +193,7 @@
          carrier=carrier,
@@ -55,9 +55,9 @@ diff -ruN a/DRS/drsframe/geometry.py b/DRS/drsframe/geometry.py
 +    p[dead] = 0.0
 +    cover = 1.0 - np.prod(1.0 - np.clip(p, 0, 0.999), axis=2)
 +
-+    # 3) consegna alta: nessun taglio di linea, solo arrivo sul punto entro il tempo di volo.
-+    #    La palla alta si gioca nello spazio: il bersaglio corre per tutto il volo, quindi ha
-+    #    il suo punto di ricezione Q_air (proiezione fino a cfg.air_proj_cap secondi).
++    # 3) aerial delivery: no line cut, only arrival at the point within the flight time.
++    #    An aerial ball is played into space: the target runs for the whole flight, so they have
++    #    their own reception point Q_air (projection up to cfg.air_proj_cap seconds).
 +    air = np.zeros(cover.shape, bool)
 +    if cfg.aerial:
 +        if cfg.project_attackers:
@@ -77,7 +77,7 @@ diff -ruN a/DRS/drsframe/geometry.py b/DRS/drsframe/geometry.py
 +        air = cover_air < cover
 +        p = np.where(air[..., None], p_air, p)
 +        cover = np.where(air, cover_air, cover)
-+        Q = np.where(air[..., None], Q_air, Q)   # il guadagno si calcola dove arriva la palla
++        Q = np.where(air[..., None], Q_air, Q)   # the gain is computed where the ball arrives
 +
      st.Q[sl] = Q
      st.p_int[sl] = p
@@ -85,5 +85,5 @@ diff -ruN a/DRS/drsframe/geometry.py b/DRS/drsframe/geometry.py
 +    st.cover[sl] = cover
 +    st.air_mode[sl] = air
  
-     # pressione sul portatore (Pressing Intensity: soglia T sul tempo di arrivo)
+     # pressure on the carrier (Pressing Intensity: threshold T on the arrival time)
      t_def_b = time_to_point(Dz, Dv, b[:, None, :], cfg)[:, 0, :]         # (n, 11d)

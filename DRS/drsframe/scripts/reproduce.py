@@ -7,7 +7,7 @@ Steps:
      downloaded (git lfs pull) and not just the LFS pointers;
   2. full pipeline (`drsframe run`): geometry, exposure, expectation, response,
      attacks, ranking, validation  -> <out>/*.csv, frames.parquet, validation.json;
-  3. figures -> <out>/figures/;
+  3. figures, README Figure 1 included -> <out>/figures/;
   4. (optional, --placebo) placebo with the defence from 90 s and 300 s earlier -> <out>/placebo/,
      and README Figure 2 -> <out>/figures/fig2_real_vs_placebo.png;
   5. (optional, --video MATCH) staff video of the critical episodes -> <out>/staff/
@@ -78,7 +78,7 @@ def main(argv=None):
     t = step("[3/6] figures")
     sys.path.insert(0, str(HERE))
     import make_figures
-    make_figures.main(["--out", str(out)])
+    make_figures.main(["--out", str(out), "--data", str(data), "--cache", str(cache)])
 
     if a.placebo:
         t = step("[4/6] placebo: defence from 90 s and 300 s earlier")

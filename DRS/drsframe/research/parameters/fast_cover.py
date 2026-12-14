@@ -1,14 +1,14 @@
-"""Copertura del solo bersaglio di un passaggio, in funzione dei parametri.
+"""Coverage of the target of a pass alone, as a function of the parameters.
 
-Riproduce geometry._coverage_chunk (verificato numericamente in check_fast_cover) ma calcola
-un'opzione per riga invece di 11: serve alla stima dei parametri, che la valuta migliaia di volte.
+Reproduces geometry._coverage_chunk (checked numerically in check_fast_cover) but computes
+one option per row instead of 11: needed by parameter estimation, which evaluates it thousands of times.
 
 Parametri (dict):
-    t_r, v_max, sigma        time-to-intercept del difensore
-    slack                    margine sul punto di ricezione (rasoterra; e alto nella versione v1)
-    kick, v_ball             palla rasoterra: t = kick + d / v_ball
-    air_a, air_b, air_cap    palla alta: t = air_a + air_b * d, proiezione del bersaglio <= air_cap
-    duel                     variante gara: quanto vale un difensore se anche l'attaccante arriva in tempo
+        t_r, v_max, sigma        defender time-to-intercept
+        slack                    margin on the reception point (ground; and aerial in the v1 version)
+        kick, v_ball             ground ball: t = kick + d / v_ball
+        air_a, air_b, air_cap    aerial ball: t = air_a + air_b * d, target projection <= air_cap
+        duel                     race variant: what a defender is worth if the attacker also arrives in time
 """
 import numpy as np
 
@@ -21,11 +21,11 @@ def sigm(dt, sigma):
 
 
 def tti(D, Dv, q, t_r, v_max, accel=None):
-    """Tempo di arrivo dei difensori (n, 11, 2) sul punto q (n, m, 2) -> (n, m, 11).
+    """Arrival time of the defenders (n, 11, 2) at point q (n, m, 2) -> (n, m, 11).
 
-    accel None: modello classico, dopo la reazione il difensore va subito a v_max.
-    accel > 0 : parte dalla componente della sua velocita' verso il punto (u0, tra 0 e v_max)
-                e accelera ad `accel` fino a v_max (moto uniformemente accelerato, poi uniforme).
+    accel None: classic model, after the reaction the defender goes straight to v_max.
+    accel > 0 : starts from the component of their velocity towards the point (u0, between 0 and v_max)
+                            and accelerates at `accel` up to v_max (uniformly accelerated motion, then uniform).
     """
     start = D + Dv * t_r
     diff = q[:, :, None, :] - start[:, None, :, :]
@@ -42,7 +42,7 @@ def tti(D, Dv, q, t_r, v_max, accel=None):
 
 
 def _clip(Q, pitch):
-    """Q (n, 2), pitch (n, 2) = (lunghezza, larghezza) della partita."""
+    """Q (n, 2), pitch (n, 2) = (length, width) of the pitch."""
     return np.stack([np.clip(Q[:, 0], -pitch[:, 0] / 2, pitch[:, 0] / 2),
                      np.clip(Q[:, 1], -pitch[:, 1] / 2, pitch[:, 1] / 2)], axis=1)
 
@@ -82,7 +82,7 @@ def air_point(S, th):
 
 
 def cover_air_v1(S, th):
-    """Versione della patch: arriva entro palla + margine."""
+    """Patch version: arrives within ball + margin."""
     D, Dv = S["D"], S["Dv"]
     dead = np.isnan(D[..., 0]); Dz = np.where(np.isnan(D), 1e4, D)
     Qa, t_ball, _ = air_point(S, th)
@@ -92,14 +92,14 @@ def cover_air_v1(S, th):
 
 
 def cover_air_race(S, th):
-    """Variante gara.
+    """Race variant.
 
-    t_att  = tempo del bersaglio per arrivare sul punto (spostamento / sua velocita'; 0 se e' gia' li')
-    t_play = max(t_palla, t_att): il pallone si puo' giocare solo quando ci sono entrambi
-    p_ij   = sigma(t_play - T_i) * [1 - (1 - duel) * P(attaccante in tempo)]
-             vince la gara chi arriva prima di t_play; se l'attaccante e' li' in tempo, il
-             difensore che arriva non vince il pallone, lo contende in duello (vale `duel`).
-    Nessun margine: la gara si misura contro chi gioca la palla, non contro la palla.
+    t_att  = time for the target to reach the point (displacement / their speed; 0 if already there)
+    t_play = max(t_ball, t_att): the ball can be played only when both are there
+    p_ij   = sigma(t_play - T_i) * [1 - (1 - duel) * P(attacker in time)]
+                      the race is won by whoever arrives before t_play; if the attacker is there in time, the
+                      defender who arrives does not win the ball, they contest it in a duel (worth `duel`).
+    No margin: the race is measured against whoever plays the ball, not against the ball.
     """
     a, av, D, Dv = S["a"], S["av"], S["D"], S["Dv"]
     dead = np.isnan(D[..., 0]); Dz = np.where(np.isnan(D), 1e4, D)

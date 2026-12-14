@@ -2,7 +2,7 @@
 # drsframe — branch DRS_frame
 # =========================================================================
 
-# --- Sistema / IDE --------------------------------------------------------
+# --- System / IDE --------------------------------------------------------
 .DS_Store
 Thumbs.db
 .idea/
@@ -24,19 +24,19 @@ dist/
 .pytest_cache/
 .ruff_cache/
 
-# --- Dati SkillCorner -----------------------------------------------------
-# drsframe legge l'opendata grezzo: data/matches/{id}/ con tracking .jsonl,
-# match.json, dynamic_events.csv, phases_of_play.csv (vedi drsframe/io.py).
-# Non si versiona: reproduce.sh lo scarica da github.com/SkillCorner/opendata.
-# Nota: i file gia' tracciati restano tali finche' non si esegue
+# --- SkillCorner data -----------------------------------------------------
+# drsframe reads the raw open data: data/matches/{id}/ with tracking .jsonl,
+# match.json, dynamic_events.csv, phases_of_play.csv (see drsframe/io.py).
+# It is not versioned: clone it from github.com/SkillCorner/opendata.
+# Note: files that are already tracked stay tracked until you run
 # `git rm -r --cached data/`.
 data/
 
-# --- Cache e output della pipeline ----------------------------------------
-# cache/ : tracking parsato (.npz) e result.pkl
-# out/   : tabelle, validazione, frames.parquet, clip e video staff
-# work/  : cartella di default di reproduce.sh
-# Le figure che vanno nel README stanno in docs/ e si committano.
+# --- Pipeline cache and output ----------------------------------------
+# cache/ : parsed tracking (.npz) and result.pkl
+# out/   : tables, validation, frames.parquet, clips and staff video
+# work/  : scratch folder
+# The figures used in the README live in docs/ and are committed.
 cache/
 out/
 work/
@@ -45,7 +45,7 @@ work/
 *.pkl
 *.joblib
 
-# --- Materiale locale non pubblicato --------------------------------------
+# --- Local material, not published --------------------------------------
 archive/
 scratch/
 notebooks/exploratory/

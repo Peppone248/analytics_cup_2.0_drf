@@ -2,10 +2,10 @@ import numpy as np, glob, pandas as pd
 rows=[]
 for p in sorted(glob.glob('/home/claude/cache_air/*_frames.npz')):
     z=np.load(p); pos=z['pos']; fr=z['frame']
-    step=np.linalg.norm(pos[1:]-pos[:-1],axis=-1)/0.1          # velocita' istantanea
+    step=np.linalg.norm(pos[1:]-pos[:-1],axis=-1)/0.1          # instantaneous speed
     cons=((fr[1:]-fr[:-1])==1)[:,None]
-    bad=(step>12)|~cons                                        # salti impossibili
-    # velocita' sostenuta su 1 s: spostamento in 10 frame / 1 s, solo se nessun salto nella finestra
+    bad=(step>12)|~cons                                        # impossible jumps
+    # speed sustained over 1 s: displacement over 10 frames / 1 s, only if no jump in the window
     disp=np.linalg.norm(pos[10:]-pos[:-10],axis=-1)/1.0
     badw=np.lib.stride_tricks.sliding_window_view(bad,10,axis=0).any(-1)[:len(disp)]
     disp=np.where(badw,np.nan,disp)
@@ -14,4 +14,4 @@ for p in sorted(glob.glob('/home/claude/cache_air/*_frames.npz')):
         if len(d)<20000: continue
         rows.append(dict(v1s_max=np.max(d),v1s_p999=np.percentile(d,99.9),v1s_p99=np.percentile(d,99)))
 d=pd.DataFrame(rows)
-print('giocatori-partita',len(d)); print(d.describe(percentiles=[.1,.25,.5,.75,.9]).round(2))
+print('player-matches',len(d)); print(d.describe(percentiles=[.1,.25,.5,.75,.9]).round(2))

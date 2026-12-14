@@ -1,5 +1,5 @@
-# Versioni con cui drsframe 0.3.0 e' stato riprodotto da zero (Python 3.13, ambiente pulito).
-# Installazione:  pip install -r requirements-lock.txt  &&  pip install -e .
+# Versions with which drsframe 0.3.0 was reproduced from scratch (Python 3.13, clean environment).
+# Install:  pip install -r requirements-lock.txt  &&  pip install -e .
 numpy==2.5.5
 pandas==3.1.1
 scipy==1.18.1

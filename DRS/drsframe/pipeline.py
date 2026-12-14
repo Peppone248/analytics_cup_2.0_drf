@@ -1,4 +1,4 @@
-"""Pipeline end-to-end: tracking -> geometria -> esposizione -> atteso OOF -> eventi -> ranking -> validazione."""
+"""End-to-end pipeline: tracking -> geometry -> exposure -> out-of-fold expected -> events -> ranking -> validation."""
 from __future__ import annotations
 
 import json
@@ -57,31 +57,31 @@ def run_pipeline(root: str | Path, cache_dir: str | Path, cfg: Config | None = N
     cfg = cfg or Config()
     log = print if verbose else (lambda *a, **k: None)
 
-    log("[1/5] geometria ed esposizione frame-by-frame")
+    log("[1/5] geometry and frame-by-frame exposure")
     frames, defenders, atk, events, vs = build_dataset(root, cache_dir, cfg, match_ids, verbose=verbose)
     names = team_names(root, match_ids)
 
-    log("[2/5] esposizione attesa dal contesto d'attacco (GroupKFold su match), totale e per canale")
+    log("[2/5] expected exposure from the attack context (GroupKFold by match), total and per channel")
     rep = add_expected(frames, cfg, verbose=verbose)
 
-    log("[3/5] pericolosita' degli attacchi (z-score) e risposta difensiva")
+    log("[3/5] attack danger (z-score) and defensive response")
     atk = danger_zscore(atk)
     atk = event_response(atk, frames, cfg)
     atk = event_response(atk, frames, cfg, anchor="start", pre_s=2.0, suffix="_pre")
     atk = add_def_team(atk, frames)
     atk = episode_ranking(atk)
-    atk = find_analogs(atk, frames)   # migliore risposta osservata (analoghi in altre partite)
+    atk = find_analogs(atk, frames)   # best observed response (analogues in other matches)
     atk["def_team_name"] = atk["def_team"].map(names)
     atk["att_team_name"] = atk["team_id"].map(names)
 
-    log("[4/5] ranking interno alle partite")
+    log("[4/5] within-match ranking")
     tm = team_match_scores(atk, frames, names)
     league = team_league_table(tm)
 
     res = Result(cfg=cfg, frames=frames, defenders=defenders, attacks=atk, team_match=tm,
                  league=league, expected_report=rep, value_surface=vs, names=names)
     if validate:
-        log("[5/5] validazione")
+        log("[5/5] validation")
         res.validation["shot"] = V.frame_shot_test(frames, events, cfg)
         res.validation["runs_open"] = V.run_open_test(atk)
         res.validation["response"] = pd.concat([V.response_matters_test(atk, "R_win"),

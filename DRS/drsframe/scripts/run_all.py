@@ -1,4 +1,4 @@
-"""Pipeline completa sui match dell'opendata e stampa della validazione.
+"""Full pipeline on the open-data matches, and printout of the validation.
 
     python scripts/run_all.py <opendata/data/matches> <cache_dir> <out_dir>
 """
@@ -19,7 +19,7 @@ pickle.dump(res, open(Path(cache) / "result.pkl", "wb"))
 v = res.validation
 print(v["shot"]["table"])
 print({k: v["shot"][k] for k in ["delta_auroc", "delta_auroc_ci", "delta_logloss", "delta_logloss_ci"]})
-for k in ("runs_open", "response", "channels", "lomo", "analogs", "analog_support", "split_half", "split_half_defenders"):
+for k in ("runs_open", "response", "channels", "lomo", "analogs", "analog_support", "split_half"):
     print(v[k].round(3))
 print(res.expected_report.round(3))
 print(res.league.round(5))

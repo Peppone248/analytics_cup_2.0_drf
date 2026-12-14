@@ -1,22 +1,22 @@
-"""Attacchi subiti (eventi SkillCorner) e loro pericolosita' in z-score.
+"""Attacks suffered (SkillCorner events) and their danger as a z-score.
 
-Due famiglie di attacco:
-- **palla al piede**: `player_possession`, pericolo = `possession_epv_for_start`
-  (EPV SkillCorner all'inizio del possesso);
-- **lontano dalla palla**: `off_ball_run`, pericolo = `xthreat` (valore xT dell'opzione
-  creata dalla corsa).
+Two families of attack:
+- **on the ball**: `player_possession`, danger = `possession_epv_for_start`
+  (SkillCorner EPV at the start of the possession);
+- **off the ball**: `off_ball_run`, danger = `xthreat` (xT value of the option
+  created by the run).
 
-Le due scale non sono confrontabili, quindi il pericolo viene trasformato in log e
-standardizzato **per tipo di evento sull'intero campionato**:
+The two scales are not comparable, so danger is log-transformed and standardised
+**per event type over the whole league**:
 
-    z_e = (log(raw_e + eps) - mu_tipo) / sd_tipo
+    z_e = (log(raw_e + eps) - mu_type) / sd_type
 
-z = 0 e' un attacco di pericolosita' media per il suo tipo, z = +2 un attacco fra il 2-3%
-piu' pericoloso. Il peso nella media difensiva e' w_e = Phi(z_e) in (0, 1).
+z = 0 is an attack of average danger for its type, z = +2 an attack in the most
+dangerous 2-3%. The weight in the defensive mean is w_e = Phi(z_e) in (0, 1).
 
-Per ogni evento si misura la risposta difensiva sui frame [start - pre, end + post]:
-media di X, Xhat, R = Xhat - X, piu' la geometria specifica (chi marcava il runner,
-a che distanza, se era lato porta, quanto il runner era scoperto).
+For every event the defensive response is measured over the frames [start - pre, end + post]:
+mean of X, Xhat, R = Xhat - X, plus the specific geometry (who marked the runner,
+at what distance, whether they were goal-side, how open the runner was).
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ DANGER_SOURCES = {
     "off_ball_run": "xthreat",
 }
 EPS = 1e-4
-# colonne mediate sulla finestra di ogni evento (quelle presenti in `frames`)
+# columns averaged over each event window (those present in `frames`)
 RESPONSE_COLS = ("X", "Xhat", "R", "R_opt", "R_car")
 
 
@@ -55,8 +55,8 @@ def attack_events(events: pd.DataFrame) -> pd.DataFrame:
 
 
 def danger_zscore(ev: pd.DataFrame, reference: pd.DataFrame | None = None) -> pd.DataFrame:
-    """z-score del pericolo per tipo di evento. `reference` = distribuzione di riferimento
-    (default: ev stesso, cioe' il campionato)."""
+    """Danger z-score per event type. `reference` = reference distribution
+    (default: ev itself, i.e. the league)."""
     ref = ev if reference is None else reference
     ev = ev.copy()
     ev["danger_log"] = np.log(ev["danger_raw"] + EPS)
@@ -71,7 +71,7 @@ def danger_zscore(ev: pd.DataFrame, reference: pd.DataFrame | None = None) -> pd
 
 
 def event_geometry(st: FrameState, extra: dict, ev_match: pd.DataFrame) -> pd.DataFrame:
-    """Geometria della risposta difensiva per gli eventi di un match."""
+    """Geometry of the defensive response for the events of a match."""
     fidx = pd.Series(np.arange(st.n), index=st.frame)
     rows = []
     for _, e in ev_match.iterrows():
@@ -96,7 +96,7 @@ def event_geometry(st: FrameState, extra: dict, ev_match: pd.DataFrame) -> pd.Da
         if e.event_type == "player_possession":
             r["att_exposure_mean"] = float(extra["x_car"][s_sel].mean())
             r["press_mean"] = float(st.press_carrier[s_sel].mean())
-        # chi marcava l'attaccante: difensore assegnato per piu' frame
+        # who marked the attacker: the defender assigned for the most frames
         mk = st.mark[s_sel] == s_slot[:, None]                    # (n, 11d)
         cnt = mk.sum(axis=0)
         if cnt.max() > 0:
@@ -110,7 +110,7 @@ def event_geometry(st: FrameState, extra: dict, ev_match: pd.DataFrame) -> pd.Da
         else:
             r["marker_id"] = -1
             r["marker_frac"] = 0.0
-        # difensore piu' vicino all'attaccante a inizio evento
+        # defender closest to the attacker at the start of the event
         dd = np.linalg.norm(st.D[s_sel[0]] - st.A[s_sel[0], s_slot[0]], axis=-1)
         dd = np.where(np.isnan(dd), np.inf, dd)
         r["nearest_def_id"] = int(st.Did[s_sel[0], dd.argmin()])
@@ -121,11 +121,11 @@ def event_geometry(st: FrameState, extra: dict, ev_match: pd.DataFrame) -> pd.Da
 
 def event_response(ev: pd.DataFrame, frames: pd.DataFrame, cfg: Config | None = None,
                    anchor: str = "window", pre_s: float | None = None, suffix: str = "_win") -> pd.DataFrame:
-    """Media di X, Xhat, R su una finestra per evento (frames deve avere Xhat e R).
+    """Mean of X, Xhat, R over one window per event (frames must have Xhat and R).
 
-    anchor="window": [start - pre, end + post]  (risposta durante l'attacco, default)
-    anchor="start":  [start - pre, start]       (stato difensivo quando l'attacco parte:
-                                                 non puo' contenere il tiro, test non meccanico)
+    anchor="window": [start - pre, end + post]  (response during the attack, default)
+    anchor="start":  [start - pre, start]       (defensive state when the attack starts:
+                                                 cannot contain the shot, non-mechanical test)
     """
     cfg = cfg or Config()
     pre = int((cfg.event_pre_s if pre_s is None else pre_s) * cfg.fps)

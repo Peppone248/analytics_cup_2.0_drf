@@ -1,18 +1,18 @@
-"""Validazione della metrica.
+"""Metric validation.
 
-Domande, in ordine di importanza:
+Questions, in order of importance:
 
-1. **X(t) contiene informazione difensiva?** Il tiro entro K secondi e' predetto meglio da
-   contesto d'attacco + X che dal solo contesto (Xhat)? Se no, la difesa non aggiunge
-   nulla e la metrica e' un rimpasto dell'attacco.
-2. **La geometria della copertura e' plausibile?** I runner scoperti vengono serviti di
-   piu' (targeted) e ricevono di piu'?
-3. **La risposta difensiva conta a parita' di pericolo?** Su ogni attacco,
-   lead_to_shot ~ danger_z + R_win: R deve avere segno negativo.
-4. **E' un tratto di squadra?** Split-half: correlazione dei DRF di squadra fra due meta'
-   casuali delle partite.
+1. **Does X(t) contain defensive information?** Is the shot within K seconds predicted better by
+   attack context + X than by the context alone (Xhat)? If not, the defence adds
+   nothing and the metric is a reshuffle of the attack.
+2. **Is the coverage geometry plausible?** Are open runners served more
+   (targeted) and do they receive more?
+3. **Does the defensive response matter at equal danger?** On every attack,
+   lead_to_shot ~ danger_z + R_win: R must have a negative sign.
+4. **Is it a team trait?** Split-half: correlation of the team DRFs between two random
+   halves of the matches.
 
-Tutte le stime predittive sono out-of-fold con GroupKFold su match_id.
+All predictive estimates are out-of-fold with GroupKFold by match_id.
 """
 from __future__ import annotations
 
@@ -61,9 +61,9 @@ DEF_COLS = ["X", "X_opt", "X_car", "X_max", "X_unmarked", "n_open", "press_carri
 
 def frame_shot_test(frames: pd.DataFrame, events: pd.DataFrame, cfg: Config | None = None,
                     stride: int = 5, n_boot: int = 300) -> dict:
-    """Tiro della squadra in possesso entro K secondi: solo contesto d'attacco contro
-    contesto + geometria difensiva. Gradient boosting OOF (GroupKFold su match), delta
-    AUROC e log-loss con bootstrap per partita."""
+    """Shot by the team in possession within K seconds: attack context only against
+    context + defensive geometry. Out-of-fold gradient boosting (GroupKFold by match), delta
+    AUROC and log-loss with a per-match bootstrap."""
     from sklearn.ensemble import HistGradientBoostingClassifier
     from .expected import context_matrix
 
@@ -86,8 +86,8 @@ def frame_shot_test(frames: pd.DataFrame, events: pd.DataFrame, cfg: Config | No
 
     pc, pd_ = oof(C), oof(D)
     tab = pd.DataFrame([
-        dict(model="contesto d'attacco", auroc=roc_auc_score(y, pc), logloss=log_loss(y, pc)),
-        dict(model="contesto + difesa", auroc=roc_auc_score(y, pd_), logloss=log_loss(y, pd_)),
+        dict(model="attack context", auroc=roc_auc_score(y, pc), logloss=log_loss(y, pc)),
+        dict(model="context + defence", auroc=roc_auc_score(y, pd_), logloss=log_loss(y, pd_)),
     ])
     rng = np.random.default_rng(cfg.random_state)
     ms = np.unique(g)
@@ -125,7 +125,7 @@ def run_open_test(atk: pd.DataFrame) -> pd.DataFrame:
 
 
 def response_matters_test(atk: pd.DataFrame, col: str = "R_win") -> pd.DataFrame:
-    """lead_to_shot ~ danger_z + R (standardizzato), logistica con SE cluster per partita."""
+    """lead_to_shot ~ danger_z + R (standardised), logistic with per-match cluster SE."""
     rows = []
     for et, d in atk.dropna(subset=[col, "danger_z"]).groupby("event_type"):
         y = d["lead_to_shot"].astype(float).to_numpy()
@@ -163,11 +163,11 @@ def split_half(team_match: pd.DataFrame, metric: str, n_rep: int = 500, seed: in
 
 
 def channel_test(atk: pd.DataFrame, suffix: str = "_pre") -> pd.DataFrame:
-    """Ogni canale predice un esito diverso? Logistica con entrambi i canali insieme.
+    """Does each channel predict a different outcome? Logistic with both channels together.
 
-    Corse senza palla: targeted, received, lead_to_shot (controllo subtype + danger_z).
-    Possessi: lead_to_shot e perdita palla (controllo danger_z).
-    Atteso: R_opt -> meno tiri, R_car -> piu' recuperi; nessuno dei due su targeted/received.
+    Off-ball runs: targeted, received, lead_to_shot (control subtype + danger_z).
+    Possessions: lead_to_shot and turnover (control danger_z).
+    Expected: R_opt -> fewer shots, R_car -> more recoveries; neither on targeted/received.
     """
     import statsmodels.formula.api as smf
 
@@ -196,12 +196,12 @@ def channel_test(atk: pd.DataFrame, suffix: str = "_pre") -> pd.DataFrame:
 
 
 def lomo_delta(atk: pd.DataFrame, event_type: str, outcome: str, base: str, added: list[str]) -> pd.DataFrame:
-    """Leave-one-match-out: per ogni partita esclusa, il modello base e il modello con i
-    termini `added` sono stimati sulle altre 19 e valutati sulla partita esclusa.
+    """Leave-one-match-out: for every held-out match, the base model and the model with the
+    `added` terms are fitted on the other 19 and evaluated on the held-out match.
 
-    Ritorna una riga per partita con delta log-loss (>0 = il termine aggiunto aiuta) e
-    delta AUROC. Il formato "migliora in N partite su 20" e' piu' leggibile di un singolo
-    delta con intervallo, e mostra subito se l'effetto dipende da poche partite.
+    Return one row per match with delta log-loss (>0 = the added term helps) and
+    delta AUROC. The format "improves in N matches out of 20" is more readable than a single
+    delta with an interval, and shows at once whether the effect depends on a few matches.
     """
     import statsmodels.formula.api as smf
 
@@ -219,7 +219,7 @@ def lomo_delta(atk: pd.DataFrame, event_type: str, outcome: str, base: str, adde
         try:
             pb = smf.logit(f_base, data=tr).fit(disp=0).predict(te)
             pf = smf.logit(f_full, data=tr).fit(disp=0).predict(te)
-        except Exception:  # categoria mai vista nel train
+        except Exception:  # category never seen in train
             continue
         y = te[outcome].to_numpy()
         rows.append(dict(
@@ -260,12 +260,12 @@ def lomo_all(atk: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def analog_test(atk: pd.DataFrame) -> pd.DataFrame:
-    """Il confronto con gli analoghi aggiunge qualcosa a R?
+    """Does the comparison with analogues add anything to R?
 
-    Sugli attacchi con riferimento: lead_to_shot ~ controlli + R_win + R_vs_analogs.
-    R_vs_analogs = esposizione mediana concessa dagli analoghi - esposizione concessa.
-    Se il riferimento "osservato" porta informazione oltre all'atteso del modello, il suo
-    coefficiente resta < 1 anche con R nel modello.
+    On attacks with a reference: lead_to_shot ~ controls + R_win + R_vs_analogs.
+    R_vs_analogs = median exposure conceded by the analogues - exposure conceded.
+    If the "observed" reference carries information beyond the model's expectation, its
+    odds ratio stays < 1 even with R in the model.
     """
     import statsmodels.formula.api as smf
 
@@ -277,15 +277,15 @@ def analog_test(atk: pd.DataFrame) -> pd.DataFrame:
         for c in ("R_win", "R_vs_analogs"):
             d[c + "_s"] = (d[c] - d[c].mean()) / d[c].std()
         fits = {}
-        for name, terms in (("R", "R_win_s"), ("analoghi", "R_vs_analogs_s"), ("entrambi", "R_win_s + R_vs_analogs_s")):
+        for name, terms in (("R", "R_win_s"), ("analogs", "R_vs_analogs_s"), ("both", "R_win_s + R_vs_analogs_s")):
             fits[name] = smf.logit(f"lead_to_shot ~ {ctrl} + {terms}", data=d).fit(
                 disp=0, cov_type="cluster", cov_kwds={"groups": d["match_id"]})
-        both = fits["entrambi"]
+        both = fits["both"]
         rows.append(dict(
             event_type=et, n=len(d), shot_rate=d["lead_to_shot"].mean(),
             corr_R_vs_analogs=d["R_win"].corr(d["R_vs_analogs"], method="spearman"),
-            aic_R=fits["R"].aic, aic_analoghi=fits["analoghi"].aic, aic_entrambi=both.aic,
+            aic_R=fits["R"].aic, aic_analogs=fits["analogs"].aic, aic_both=both.aic,
             or_R=np.exp(both.params["R_win_s"]), p_R=both.pvalues["R_win_s"],
-            or_analoghi=np.exp(both.params["R_vs_analogs_s"]), p_analoghi=both.pvalues["R_vs_analogs_s"],
+            or_analogs=np.exp(both.params["R_vs_analogs_s"]), p_analogs=both.pvalues["R_vs_analogs_s"],
         ))
     return pd.DataFrame(rows)

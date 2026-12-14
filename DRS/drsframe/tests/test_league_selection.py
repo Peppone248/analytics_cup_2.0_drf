@@ -1,4 +1,4 @@
-"""Selezione degli episodi su tutto il campionato: criterio e vincoli di varieta'."""
+"""Episode selection over the whole league: criterion and variety constraints."""
 import numpy as np
 import pandas as pd
 
@@ -29,4 +29,4 @@ def test_critical_first_and_outcome_not_used():
     assert e.critical.all()
     flipped = a.assign(lead_to_shot=~a.lead_to_shot)
     e2 = pick_league_episodes(flipped, n=5, per_match=99, per_team=99)
-    assert list(e.index) == list(e2.index)      # l'esito non cambia la scelta
+    assert list(e.index) == list(e2.index)      # the outcome does not change the choice

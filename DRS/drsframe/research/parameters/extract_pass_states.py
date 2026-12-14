@@ -1,9 +1,9 @@
-"""Estrae, per ogni passaggio osservato, lo stato geometrico nel frame prima del calcio.
+"""Extract, for every observed pass, the geometric state in the frame before the kick.
 
-Salva un npz con le posizioni e velocita' orientate di attaccanti e difensori, la palla,
-lo slot del bersaglio dichiarato e l'esito, cosi' la stima dei parametri puo' ricalcolare
-la copertura del bersaglio migliaia di volte senza rileggere il tracking.
-Esclusi: passaggi incerti (meno di 3 frame rilevati in volo) e fuorigioco (non contesi).
+Save an npz with the oriented positions and velocities of attackers and defenders, the ball,
+the slot of the declared target and the outcome, so parameter estimation can recompute
+the target's coverage thousands of times without rereading the tracking.
+Excluded: uncertain passes (fewer than 3 frames detected in flight) and offside (not contested).
 """
 import argparse
 import numpy as np
@@ -46,7 +46,7 @@ def main():
                         slot=m.slot.to_numpy(), aerial=m.aerial.to_numpy(bool), y=m.y.to_numpy(),
                         match_id=m.match_id.to_numpy(), event_id=m.event_id.to_numpy(),
                         pitch=np.array([105.0, 68.0]))
-    print("passaggi:", len(m), "alti:", int(m.aerial.sum()))
+    print("passes:", len(m), "aerial:", int(m.aerial.sum()))
 
 
 if __name__ == "__main__":

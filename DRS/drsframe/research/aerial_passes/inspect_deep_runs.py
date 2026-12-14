@@ -18,11 +18,11 @@ for mid in sorted(a.match_id.unique()):
             beh.append(dict(sub=r.event_subtype,air=sa.air_mode[i,s],cg=sg.cover[i,s],ca=sa.cover[i,s],
               runner_x=sa.A[i,s,0],line=np.nanmax(np.where(sa.Dgk[i],np.nan,sa.D[i,:,0])),ball_x=sa.ball[i,0],dist=np.linalg.norm(sa.A[i,s]-sa.ball[i,:2]),carrier=sa.carrier[i]>=0))
 T=pd.concat(tot); B=pd.DataFrame(beh)
-print('tutte le opzioni: quota in modalita alto',T.air.mean().round(3),' calo medio copertura',T.d.mean().round(4),' calo medio quando alto',T[T.air].d.mean().round(3))
-B['oltre_linea']=B.runner_x>B.line-1
-print('frame di corse in profondita:',len(B))
+print('all options: share in aerial mode',T.air.mean().round(3),' mean coverage drop',T.d.mean().round(4),' mean drop when aerial',T[T.air].d.mean().round(3))
+B['beyond_line']=B.runner_x>B.line-1
+print('frames of deep runs:',len(B))
 print(B.groupby('sub')[['air','cg','ca']].mean().round(3))
-print(B.groupby('oltre_linea')[['air','cg','ca']].mean().round(3), B.oltre_linea.mean().round(3))
-print('con portatore', B.groupby('carrier')[['air','cg','ca']].mean().round(3))
+print(B.groupby('beyond_line')[['air','cg','ca']].mean().round(3), B.beyond_line.mean().round(3))
+print('with carrier', B.groupby('carrier')[['air','cg','ca']].mean().round(3))
 B['dbin']=pd.cut(B.dist,[0,10,20,30,40,60])
 print(B.groupby('dbin',observed=True)[['air','cg','ca']].mean().round(3))

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "drsframe"
 version = "0.3.0"
-description = "Defensive Response frame-by-frame su tracking SkillCorner: esposizione concessa, risposta rispetto a una difesa media davanti allo stesso attacco, validazione e video per lo staff"
+description = "Defensive Response, frame by frame, on SkillCorner tracking: exposure conceded, response against an average defence facing the same attack, validation and staff video"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -27,7 +27,11 @@ test = ["pytest"]
 [project.scripts]
 drsframe = "drsframe.cli:main"
 
-# il codice vive in DRS/drsframe; i sottomoduli research/, scripts/, tests/ non si installano
+# the code lives in DRS/drsframe; the research/, scripts/ and tests/ subfolders are not installed
 [tool.setuptools]
 package-dir = { "drsframe" = "DRS/drsframe" }
 packages = ["drsframe"]
+
+# IBM Plex Sans Condensed (SIL Open Font License) used by the staff video
+[tool.setuptools.package-data]
+drsframe = ["assets/fonts/*.ttf", "assets/fonts/OFL.txt"]

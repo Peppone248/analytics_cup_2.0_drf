@@ -1,4 +1,4 @@
-"""Costruzione dei dataset frame-level per tutti i match, con cache su disco."""
+"""Build the frame-level datasets for all matches, with an on-disk cache."""
 from __future__ import annotations
 
 import hashlib
@@ -54,7 +54,7 @@ def load_all_events(root: str | Path, match_ids=None) -> pd.DataFrame:
 
 
 def config_fingerprint(cfg: Config) -> str:
-    """Impronta della configurazione: la cache dello stato vale solo per la config che l'ha prodotta."""
+    """Config fingerprint: the cached state is only valid for the config that produced it."""
     return hashlib.sha1(json.dumps(asdict(cfg), sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
@@ -68,7 +68,7 @@ def save_state(st: FrameState, path: Path, cfg: Config | None = None) -> None:
 
 
 def state_is_valid(path: Path, cfg: Config) -> bool:
-    """La cache e' riusabile se ha tutti i campi di FrameState e la stessa impronta di config."""
+    """The cache is reusable if it has every FrameState field and the same config fingerprint."""
     try:
         z = np.load(path, allow_pickle=False)
     except Exception:
@@ -111,7 +111,7 @@ def build_dataset(
     value_surface: ValueSurface | None = None,
     verbose: bool = True,
 ):
-    """Ritorna (frames, defenders, attack_events_con_geometria, events, value_surface)."""
+    """Return (frames, defenders, attack_events_with_geometry, events, value_surface)."""
     cfg = cfg or Config()
     root, cache_dir = Path(root), Path(cache_dir)
     match_ids = match_ids or list_matches(root)

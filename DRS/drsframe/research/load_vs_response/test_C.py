@@ -1,18 +1,18 @@
-"""Test C: stanchezza / assedio dentro la partita.
-R al minuto ~ carico dei 10' prima + placebo carico dei 10' dopo + X̂ ora + minuto,
-effetto fisso squadra-tempo, errori raggruppati per partita. Esito 24/11/2026: nullo."""
+"""Test C: fatigue / siege within the match.
+R per minute ~ load of the previous 10' + placebo load of the next 10' + X̂ now + minute,
+team-half fixed effect, errors clustered by match. Outcome 24/11/2026: null."""
 from pathlib import Path
 import argparse
 _ap = argparse.ArgumentParser()
 _ap.add_argument("--run", default=str(Path(__file__).resolve().parents[4] / "out" / "run"),
-                 help="cartella con frames.parquet, attacks_ranked.csv, team_match_scores.csv")
+                 help="folder with frames.parquet, attacks_ranked.csv, team_match_scores.csv")
 D = str(Path(_ap.parse_args().run)) + "/"
 import pandas as pd, numpy as np, statsmodels.formula.api as smf
 f=pd.read_parquet(D+'frames.parquet',columns=['match_id','def_team','period','t_s','X','Xhat','R','R_opt'])
 f['minute']=(f.t_s//60).astype(int)
-# per minuto e squadra che difende
+# per minute and defending team
 b=f.groupby(['match_id','period','minute','def_team']).agg(R=('R','mean'),R_opt=('R_opt','mean'),Xhat=('Xhat','mean'),Xhat_sum=('Xhat','sum'),n=('R','size')).reset_index()
-# griglia completa minuti x squadra per calcolare carico cumulato (minuti senza difesa = 0)
+# full minutes x team grid to compute the cumulative load (minutes without defending = 0)
 out=[]
 for (mid,per),g in b.groupby(['match_id','period']):
   mins=np.arange(g.minute.min(),g.minute.max()+1)
@@ -28,7 +28,7 @@ for (mid,per),g in b.groupby(['match_id','period']):
 o=pd.DataFrame(out); o['tm']=o.match_id.astype(str)+'_'+o.def_team.astype(str)+'_'+o.period.astype(str)
 for c in ['load_prev','load_next','def_time_prev','def_time_next','Xhat_now']: o[c+'_s']=(o[c]-o[c].mean())/o[c].std()
 sdR=o.R.std(); o['Rz']=o.R/sdR; o['Roz']=o.R_opt/o.R_opt.std()
-print('minuti utili',len(o),'squadra-tempo',o.tm.nunique())
+print('usable minutes',len(o),'team-halves',o.tm.nunique())
 for y in ['Rz','Roz']:
   for spec in ['load_prev_s + load_next_s','def_time_prev_s + def_time_next_s']:
     m=smf.wls(f'{y} ~ {spec} + Xhat_now_s + minute + C(tm)',o,weights=o.n).fit(cov_type='cluster',cov_kwds={'groups':o.match_id})
