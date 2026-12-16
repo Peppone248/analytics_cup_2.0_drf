@@ -12,14 +12,14 @@ import statsmodels.formula.api as smf
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
-R = pd.read_csv("/home/claude/seasonal/running_team_match.csv")          # running with real velocities
-st = pd.read_csv("/home/claude/run_static/team_match_scores.csv")[["match_id", "def_team", "DRF", "DRF_opt", "DRF_car", "danger_z_mean"]]
+R = pd.read_csv("DRS/drsframe/research/seasonal/running_team_match.csv")          # running with real velocities
+st = pd.read_csv("DRS/drsframe/research/seasonal/run_static/team_match_scores.csv")[["match_id", "def_team", "DRF", "DRF_opt", "DRF_car", "danger_z_mean"]]
 st = st.rename(columns={c: c + "_static" for c in ["DRF", "DRF_opt", "DRF_car", "danger_z_mean"]})
 H = R.merge(st, on=["match_id", "def_team"])
 print(f"team-matches: {len(H)}")
 print("DRF_opt with and without velocities (Spearman):", round(stats.spearmanr(H.DRF_opt, H.DRF_opt_static)[0], 2),
       "| DRF_car:", round(stats.spearmanr(H.DRF_car, H.DRF_car_static)[0], 2))
-sh = pd.read_csv("/home/claude/run_static/validation_split_half.csv").set_index("metric")["median"]
+sh = pd.read_csv("DRS/drsframe/research/seasonal/run_static/validation_split_half.csv").set_index("metric")["median"]
 print("split-half with static defenders:", sh.round(2).to_dict())
 
 z = lambda s: (s - s.mean()) / s.std()

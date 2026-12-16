@@ -42,6 +42,7 @@ for r in t.itertuples():
                    opp_xhat_other=x['sum'].sum()/x['count'].sum() if len(x) else np.nan, n_other=len(o)))
 t=pd.concat([t,pd.DataFrame(rows)],axis=1); tt=t.dropna(subset=['opp_danger_other'])
 print('team-matches with the opponent seen in other matches:',len(tt))
+print('shots conceded vs opp_danger_other: rho, p =', [round(float(x),3) for x in stats.spearmanr(tt.shots_conceded,tt.opp_danger_other)])
 print('check: does external strength predict today\'s load?', [round(x,3) for x in stats.spearmanr(tt.opp_danger_other,tt.danger_z_mean)], [round(x,3) for x in stats.spearmanr(tt.opp_xhat_other,tt.Xhat_mean)])
 for c in ['danger_z_mean','Xhat_mean','opp_danger_other','opp_xhat_other']:
   for mm in ['DRF','DRF_opt']:

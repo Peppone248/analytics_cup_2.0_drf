@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-DATA = "/mnt/user-data/uploads/opendata/data"
+DATA = "../opendata/data"
 SUB = {"behind": "behindrun", "coming_short": "comingshortrun", "cross_receiver": "crossreceiverrun",
        "dropping_off": "droppingoffrun", "overlap": "overlaprun", "pulling_half_space": "pullinghalfspacerun",
        "pulling_wide": "pullingwiderun", "run_ahead_of_the_ball": "aheadoftheballrun",
@@ -91,4 +91,4 @@ for t, g in M.groupby("team_id"):
     rows.append(dict(team=names.get(t, t), matches=int(nm[t]), inside=f"{sum(ok)}/{len(ok)}",
                      outside=", ".join(m.replace("share_", "") for m, o in zip(metrics, ok) if not o)))
 print(pd.DataFrame(rows).sort_values("matches", ascending=False).to_string(index=False))
-T.join(S, lsuffix="_20", rsuffix="_season").to_csv("/home/claude/seasonal/representativeness.csv")
+T.join(S, lsuffix="_20", rsuffix="_season").to_csv("DRS/drsframe/research/seasonal/representativeness.csv")

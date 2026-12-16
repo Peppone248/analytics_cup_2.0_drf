@@ -1,6 +1,6 @@
 # DRF: how much space does a defence leave?
 
-Giuseppe Piccininni · Analytics Cup 2.0, Defensive Positioning · Video: [<YouTube link>(https://youtu.be/yvOmWRoNxIg)]
+Giuseppe Piccininni · Analytics Cup 2.0, Defensive Positioning · Video: [YouTube](https://youtu.be/yvOmWRoNxIg)
 
 ## What I built
 
@@ -53,7 +53,7 @@ MIT licence, `pip install -e .`. Geometry, X, X̂ and R need only positions (`Ma
 
 ## Reproduce
 
-Python 3.10 or later (reproduced on 3.13), Git LFS, ffmpeg for video.
+Python 3.12+ (reproduced on 3.13), Git LFS, ffmpeg for video.
 
 ```bash
 git clone https://github.com/SkillCorner/opendata.git
@@ -66,7 +66,7 @@ python DRS/drsframe/scripts/reproduce.py --data ../opendata/data/matches --place
 drsframe video --data ../opendata/data/matches --cache cache --out out/run --top 10
 ```
 
-Results and both figures are in `out/run/`.
+Results and both figures are in `out/run/`. Other numbers: `DRS/drsframe/research/README.md`.
 
 ## References
 

@@ -1,9 +1,9 @@
 """Sensitivity of the direction decomposition to the angle threshold (cos 0.3 / 0.5 / 0.7)."""
 import glob, numpy as np, pandas as pd, statsmodels.formula.api as smf
 from drsframe.build import load_state
-tm = pd.read_csv("/home/claude/run_ground/team_match_scores.csv")
+tm = pd.read_csv("out/run/team_match_scores.csv")
 rows = []
-for p in sorted(glob.glob("/home/claude/cache_ground/*_state.npz")):
+for p in sorted(glob.glob("cache/*_state.npz")):
     st = load_state(p)
     for d in np.unique(st.def_team):
         f = st.def_team == d

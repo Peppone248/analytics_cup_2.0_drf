@@ -14,11 +14,11 @@ import fit_params as FP
 
 DATA = FP.DATA
 pitch = {}
-z0 = np.load("/home/claude/aerial/pass_states.npz")
+z0 = np.load("out/research/pass_states.npz")
 for m in np.unique(z0["match_id"]):
     j = json.load(open(f"{DATA}/{m}/{m}_match.json"))
     pitch[m] = (float(j.get("pitch_length") or 105), float(j.get("pitch_width") or 68))
-S, z = F.load("/home/claude/aerial/pass_states.npz", pitch)
+S, z = F.load("out/research/pass_states.npz", pitch)
 y = z["y"].astype(float); g = ~z["aerial"]; mid = z["match_id"][g]
 Sg, yg = F.subset(S, g), y[g]
 base = dict(F.LITERATURE, kick=0.487, v_ball=16.07)
@@ -46,6 +46,6 @@ res = pd.concat([
     prof("t_r", [0.3, 0.5, 0.7, 0.9], FREE),
     prof("slack", [-1.0, 0.0, 0.5], FREE),
 ])
-res.to_csv("/home/claude/aerial/profile.csv", index=False)
+res.to_csv("out/research/profile.csv", index=False)
 pd.set_option("display.width", 200)
 print(res.round(4).to_string(index=False))

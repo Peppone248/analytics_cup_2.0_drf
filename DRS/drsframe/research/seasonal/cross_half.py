@@ -19,8 +19,8 @@ import statsmodels.formula.api as smf
 
 from drsframe.build import load_state
 
-RUN = "/home/claude/run_ground"
-CACHE = "/home/claude/cache_ground"
+RUN = "out/run"
+CACHE = "cache"
 
 atk = pd.read_csv(f"{RUN}/attacks_ranked.csv", low_memory=False).dropna(subset=["R_win"])
 g = atk.groupby(["match_id", "def_team", "period"])
@@ -69,4 +69,4 @@ for y, x in [("DRF_opt", "ball"), ("DRF_opt", "goal"), ("DRF_car", "high_int")]:
                          CI=f"[{lo:+.2f}, {hi:+.2f}]", p=round(m.pvalues[xx], 4)))
 pd.set_option("display.width", 200)
 print(pd.DataFrame(rows).to_string(index=False))
-H.to_csv("/home/claude/seasonal/cross_half.csv", index=False)
+H.to_csv("DRS/drsframe/research/seasonal/cross_half.csv", index=False)

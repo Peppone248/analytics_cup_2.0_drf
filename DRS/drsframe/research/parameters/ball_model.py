@@ -5,13 +5,13 @@ d = ball displacement between the two frames. Median regression t = kick + d / v
 (robust to deflections and long controls).
 """
 import sys, glob, numpy as np, pandas as pd, statsmodels.formula.api as smf
-sys.path.insert(0, '/home/claude/aerial')
+sys.path.insert(0, 'DRS/drsframe/research/parameters')
 from aerial_diagnostics import read_ball
-P = pd.read_csv('/home/claude/aerial/aerial_passes.csv')
+P = pd.read_csv('out/research/aerial_passes.csv')
 G = P[~P.aerial & ~P.uncertain & (P.pass_outcome == 'successful')]
 rows = []
 for mid, g in G.groupby('match_id'):
-    b = read_ball(next(iter(glob.glob(f'/mnt/user-data/uploads/opendata/data/matches/{mid}/{mid}_tracking_extrapolated.jsonl'))))
+    b = read_ball(next(iter(glob.glob(f'../opendata/data/matches/{mid}/{mid}_tracking_extrapolated.jsonl'))))
     for r in g.itertuples():
         if r.frame_kick in b.index and r.frame_next in b.index and r.frame_next > r.frame_kick:
             p0, p1 = b.loc[r.frame_kick], b.loc[r.frame_next]

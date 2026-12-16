@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from drsframe import validate as V
 
-RUN = sys.argv[1] if len(sys.argv) > 1 else "/home/claude/run_ground"
+RUN = sys.argv[1] if len(sys.argv) > 1 else "out/run"
 AUCK = 4177
 atk = pd.read_csv(f"{RUN}/attacks_ranked.csv", low_memory=False)
 tm = pd.read_csv(f"{RUN}/team_match_scores.csv")

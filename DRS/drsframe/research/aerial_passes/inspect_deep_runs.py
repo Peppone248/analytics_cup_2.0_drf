@@ -1,9 +1,9 @@
 import numpy as np, pandas as pd
 from drsframe.build import load_state
-a=pd.read_csv('/home/claude/run_air/attacks_ranked.csv',low_memory=False)
+a=pd.read_csv('out/run_air/attacks_ranked.csv',low_memory=False)
 tot=[];beh=[]
 for mid in sorted(a.match_id.unique()):
-    sa=load_state(f'/home/claude/cache_air/{mid}_state.npz'); sg=load_state(f'/home/claude/cache_ground/{mid}_state.npz')
+    sa=load_state(f'cache_air/{mid}_state.npz'); sg=load_state(f'cache/{mid}_state.npz')
     valid=(sa.Aid>=0)&~sa.Agk
     d=sg.cover-sa.cover
     tot.append(pd.DataFrame({'air':sa.air_mode[valid],'d':d[valid],'cg':sg.cover[valid]}))

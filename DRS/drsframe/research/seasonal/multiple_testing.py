@@ -13,8 +13,8 @@ import statsmodels.formula.api as smf
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
-DATA = "/mnt/user-data/uploads/opendata/data"
-league = pd.read_csv("/home/claude/run_ground/team_league_table.csv")
+DATA = "../opendata/data"
+league = pd.read_csv("out/run/team_league_table.csv")
 ph = pd.read_csv(f"{DATA}/aggregates/aus1league_physicalaggregates_20242025.csv")
 pm = lambda g, c: g[c].sum() / g["minutes_full_otip"].sum()
 S = ph.groupby("team_id").apply(lambda g: pd.Series({
@@ -40,7 +40,7 @@ for m in S.columns:
         r, p = stats.spearmanr(L[m], L[d]); rows.append(dict(run=m, outcome=d, rho=r, p=p))
 f1 = holm(pd.DataFrame(rows), "F1 season (13 teams)")
 
-R = pd.read_csv("/home/claude/seasonal/running_team_match.csv")
+R = pd.read_csv("DRS/drsframe/research/seasonal/running_team_match.csv")
 cols = ["m_min", "high_int_m_min", "sprint_m_min", "high_int_towards_ball", "high_int_towards_goal", "high_int_other",
         "share_high_int_towards_ball", "share_high_int_towards_goal"]
 z = lambda s: (s - s.mean()) / s.std()
@@ -54,10 +54,10 @@ for c in cols:
         rows.append(dict(run=c, outcome=d, beta=m.params[c], p=m.pvalues[c]))
 f2 = holm(pd.DataFrame(rows), "F2 our matches (40 team-matches, at equal load)")
 
-rep = pd.read_csv("/home/claude/seasonal/representativeness.csv", index_col=0)
+rep = pd.read_csv("DRS/drsframe/research/seasonal/representativeness.csv", index_col=0)
 ms = [c[:-3] for c in rep.columns if c.endswith("_20")]
 rows = [dict(measure=m, rho=stats.spearmanr(rep[m + "_20"], rep[m + "_season"])[0],
              p=stats.spearmanr(rep[m + "_20"], rep[m + "_season"])[1]) for m in ms]
 f3 = holm(pd.DataFrame(rows), "F3 representativeness (13 teams)")
 pd.concat([f1.assign(family="F1"), f2.assign(family="F2"), f3.assign(family="F3")]).to_csv(
-    "/home/claude/seasonal/multiple_testing.csv", index=False)
+    "DRS/drsframe/research/seasonal/multiple_testing.csv", index=False)

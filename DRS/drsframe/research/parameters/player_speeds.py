@@ -1,6 +1,6 @@
 import numpy as np, glob, pandas as pd
 rows=[]
-for p in sorted(glob.glob('/home/claude/cache_air/*_frames.npz')):
+for p in sorted(glob.glob('cache_air/*_frames.npz')):
     z=np.load(p); pos=z['pos']; fr=z['frame']
     step=np.linalg.norm(pos[1:]-pos[:-1],axis=-1)/0.1          # instantaneous speed
     cons=((fr[1:]-fr[:-1])==1)[:,None]

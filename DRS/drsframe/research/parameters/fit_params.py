@@ -36,7 +36,7 @@ from sklearn.model_selection import GroupKFold
 import fast_cover as F
 
 EPS = 1e-4
-DATA = "/mnt/user-data/uploads/opendata/data/matches"
+DATA = "../opendata/data/matches"
 
 
 def logloss(y, c):
@@ -103,15 +103,15 @@ def hessian_corr(S, y, th, names, mode, h=1e-3):
 def main():
     t0 = time.time()
     pitch = {}
-    z0 = np.load("/home/claude/aerial/pass_states.npz")
+    z0 = np.load("out/research/pass_states.npz")
     for m in np.unique(z0["match_id"]):
         j = json.load(open(f"{DATA}/{m}/{m}_match.json"))
         pitch[m] = (float(j.get("pitch_length") or 105), float(j.get("pitch_width") or 68))
-    S, z = F.load("/home/claude/aerial/pass_states.npz", pitch)
+    S, z = F.load("out/research/pass_states.npz", pitch)
     y = z["y"].astype(float); aer = z["aerial"]; mid = z["match_id"]
 
     # --- 1. ball (measured) ------------------------------------------------
-    P = pd.read_csv("/home/claude/aerial/aerial_passes.csv")
+    P = pd.read_csv("out/research/aerial_passes.csv")
     A = P[P.aerial & ~P.uncertain & (P.dist_land > 5) & (P.t_land > 0.2)]
     qa = smf.quantreg("t_land ~ dist_land", A).fit(q=0.5)
     base = dict(F.LITERATURE)
@@ -199,9 +199,9 @@ def main():
     final = {k: float(v) for k, v in tha.items()}
     final.update(alpha_ground=float(thg['alpha']), beta_ground=float(thg['beta']), alpha_air=float(tha['alpha']), beta_air=float(tha['beta']))
     json.dump(dict(params=final, literature=lit, bootstrap=bs.to_dict(orient="list"), folds=rows),
-              open("/home/claude/aerial/fitted_params.json", "w"), indent=2)
+              open("out/research/fitted_params.json", "w"), indent=2)
     pd.DataFrame(dict(match_id=mid, event_id=z["event_id"], aerial=aer, y=y, **oof)).to_csv(
-        "/home/claude/aerial/fit_oof.csv", index=False)
+        "out/research/fit_oof.csv", index=False)
     print(f"\ndone in {time.time() - t0:.0f} s")
 
 

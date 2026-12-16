@@ -20,9 +20,9 @@ from scipy import stats
 
 from drsframe.build import load_state
 
-DATA = "/mnt/user-data/uploads/opendata/data"
-RUN = "/home/claude/run_ground"
-CACHE = "/home/claude/cache_ground"
+DATA = "../opendata/data"
+RUN = "out/run"
+CACHE = "cache"
 HI, SPR = 5.5, 7.0
 
 league = pd.read_csv(f"{RUN}/team_league_table.csv")
@@ -118,4 +118,4 @@ for c in cols:
     out.append(row)
 pd.set_option("display.width", 260)
 print(pd.DataFrame(out).to_string(index=False))
-R.to_csv("/home/claude/seasonal/running_team_match.csv", index=False)
+R.to_csv("DRS/drsframe/research/seasonal/running_team_match.csv", index=False)

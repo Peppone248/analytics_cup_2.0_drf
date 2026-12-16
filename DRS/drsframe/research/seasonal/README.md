@@ -1,7 +1,7 @@
 # Season aggregates, robustness without Auckland, running against response (25 November 2026)
 
-Exploratory tests on the v0.2 run (parameters from the literature). The scripts use paths from my
-working environment (`/home/claude/...`, `/mnt/user-data/...`): adapt them to rerun.
+Exploratory tests on the v0.2 run (parameters from the literature). Run the scripts from the
+repository root, after `reproduce.py`; they expect the open data in `../opendata/data`.
 
 ## 1. Do the 20 matches represent the season? (`representativeness.py`, `reliability.py`)
 

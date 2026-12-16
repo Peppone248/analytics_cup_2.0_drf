@@ -19,7 +19,7 @@ from sklearn.model_selection import GroupKFold
 import fast_cover as F
 
 EPS = 1e-4
-DATA = "/mnt/user-data/uploads/opendata/data/matches"
+DATA = "../opendata/data/matches"
 
 
 def lgt(c):
@@ -56,11 +56,11 @@ def oof_fixed(c, y, groups):
 
 def main():
     pitch = {}
-    z0 = np.load("/home/claude/aerial/pass_states.npz")
+    z0 = np.load("out/research/pass_states.npz")
     for m in np.unique(z0["match_id"]):
         j = json.load(open(f"{DATA}/{m}/{m}_match.json"))
         pitch[m] = (float(j.get("pitch_length") or 105), float(j.get("pitch_width") or 68))
-    S, z = F.load("/home/claude/aerial/pass_states.npz", pitch)
+    S, z = F.load("out/research/pass_states.npz", pitch)
     y = z["y"].astype(float); aer = z["aerial"]; mid = z["match_id"]
     g = ~aer
     Sg, yg, mg = F.subset(S, g), y[g], mid[g]
@@ -88,7 +88,7 @@ def main():
         surf.append(dict(**k, loglik=-ll(yg, lr.predict_proba(lgt(c)[:, None])[:, 1]) * len(yg),
                          auroc=roc_auc_score(yg, c)))
     surf = pd.DataFrame(surf); surf["dev"] = 2 * (surf.loglik.max() - surf.loglik)
-    surf.to_csv("/home/claude/aerial/grid_surface.csv", index=False)
+    surf.to_csv("out/research/grid_surface.csv", index=False)
     best = surf.sort_values("loglik", ascending=False)
     print("\nbest 10 combinations (all data):\n", best.head(10).round(4).to_string(index=False))
     print("\nprofile (best log-likelihood per value, the others free on the grid):")
@@ -130,7 +130,7 @@ def main():
     th["duel"] = float(sa.loc[sa.loglik.idxmax(), "duel"])
 
     json.dump(dict(params=th, literature=lit, chosen_ground=chosen_g, chosen_duel=[c["duel"] for c in chosen_a]),
-              open("/home/claude/aerial/grid_params.json", "w"), indent=2)
+              open("out/research/grid_params.json", "w"), indent=2)
     print("\nfinal parameters:", {k: th[k] for k in ["t_r", "v_max", "sigma", "slack", "kick", "v_ball", "air_a", "air_b", "duel"]})
 
 

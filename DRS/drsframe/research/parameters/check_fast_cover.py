@@ -5,11 +5,11 @@ from drsframe.config import Config
 import fast_cover as F
 
 pitch = {}
-z0 = np.load('/home/claude/aerial/pass_states.npz')
+z0 = np.load('out/research/pass_states.npz')
 for m in np.unique(z0['match_id']):
-    j = json.load(open(f'/mnt/user-data/uploads/opendata/data/matches/{m}/{m}_match.json'))
+    j = json.load(open(f'../opendata/data/matches/{m}/{m}_match.json'))
     pitch[m] = (float(j.get('pitch_length') or 105), float(j.get('pitch_width') or 68))
-S, z = F.load('/home/claude/aerial/pass_states.npz', pitch)
+S, z = F.load('out/research/pass_states.npz', pitch)
 n = len(z['y']); k = np.arange(n)
 mx = z['match_id']
 out = {}
