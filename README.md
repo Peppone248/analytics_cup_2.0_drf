@@ -1,6 +1,6 @@
 # DRF: how much space does a defence leave?
 
-Giuseppe Piccininni · Analytics Cup 2.0, Defensive Positioning · Video: [<YouTube link>](https://youtu.be/yvOmWRoNxIg)
+Giuseppe Piccininni · Analytics Cup 2.0, Defensive Positioning · Video: [<YouTube link>(https://youtu.be/yvOmWRoNxIg)]
 
 ## What I built
 
