@@ -58,7 +58,7 @@ Python 3.12+ (reproduced on 3.13), Git LFS, ffmpeg for video.
 ```bash
 git clone https://github.com/SkillCorner/opendata.git
 cd opendata && git lfs install && git lfs pull && cd ..
-git clone https://github.com/Peppone248/analytics_cup_2.0_drs.git
+git clone https://github.com/Peppone248/analytics_cup_2.0_drf.git
 cd analytics_cup_2.0_drs
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements-lock.txt && pip install -e .
